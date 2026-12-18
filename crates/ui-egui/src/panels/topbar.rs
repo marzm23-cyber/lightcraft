@@ -126,11 +126,23 @@ fn nav_buttons(app: &mut LightcraftApp, ui: &mut egui::Ui, search_left: f32) {
             let _ = app.run("view.back", json!({}));
         }
         icon_button(ui, "forward", Icon::Forward, vec2(30.0, 30.0), false, false, crate::i18n::tr("Forward"));
+        let mut taken = ui.cursor().left();
         if !app.native_menu {
             // no native menu bar (web, Windows, Linux): menus in the top bar
+            taken += 10.0 + crate::menubar::bar_width(ui);
             ui.add_space(10.0);
             let room = search_left - ui.cursor().left() - 16.0;
             crate::menubar::show_in_window(app, ui, room);
+        }
+        if Tokens::get(ui.ctx()).classic {
+            // Classic: the window's name, in the room the nav buttons and menus leave before the search field
+            let t = Tokens::get(ui.ctx());
+            let galley = ui.painter().layout_no_wrap(crate::i18n::tr("Marcellus' Editor").to_owned(), t.semibold(14.0), egui::Color32::WHITE);
+            let room = search_left - taken - 24.0;
+            if galley.size().x <= room {
+                let at = pos2(taken + 14.0, ui.max_rect().center().y);
+                ui.painter().galley(pos2(at.x, at.y - galley.size().y / 2.0), galley, egui::Color32::WHITE);
+            }
         }
     });
 }

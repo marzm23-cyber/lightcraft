@@ -199,7 +199,13 @@ pub fn fold_title(app: &mut LightcraftApp, ui: &egui::Ui, id: &str, r: Rect, res
     crate::widgets::announce_disclosure(resp, true, open, title);
     register(ui, format!("section:{id}"), r);
     let p = ui.painter();
-    if resp.hovered() {
+    if t.classic {
+        // Classic: the section header is a raised bar, like a tab strip, pressed in while it is held
+        let bar = r.shrink2(vec2(6.0, 5.0));
+        p.rect_filled(bar, 0.0, if resp.hovered() { t.hover } else { t.button });
+        let depth = if resp.is_pointer_button_down_on() { crate::bevel::Depth::Sunken } else { crate::bevel::Depth::Raised };
+        crate::bevel::paint(p, bar, depth, false);
+    } else if resp.hovered() {
         p.rect_filled(r, 0.0, t.chrome.gamma_multiply(1.06));
     }
     if resp.has_focus() {
