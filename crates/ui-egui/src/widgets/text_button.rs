@@ -10,7 +10,7 @@ use std::sync::Arc;
 use craft::behavior::Metrics;
 use craft::theme::{Stateful, States};
 use craft::ui::contract::{Common, Component, Cx, MeasureCx, NoValue, Outcome, PaintUi, Props as _, Role, Show as _};
-use craft::ui::style::{ComponentStyle, FocusLook, StyleCx, SurfaceLook};
+use craft::ui::style::{ComponentStyle, FocusLook, StyleCx, SurfaceKind, SurfaceLook};
 use egui::{Color32, CornerRadius, Galley, Response, Stroke, Ui, Vec2, vec2};
 
 use crate::theme::Tokens;
@@ -24,11 +24,12 @@ struct Palette {
     text: Color32,
     focus: Color32,
     border: Color32,
+    classic: bool,
 }
 
 impl From<&Tokens> for Palette {
     fn from(t: &Tokens) -> Self {
-        Self { button: t.button, hover: t.hover, pressed: t.pressed, text: t.text, focus: t.focus, border: t.button_border }
+        Self { button: t.button, hover: t.hover, pressed: t.pressed, text: t.text, focus: t.focus, border: t.button_border, classic: t.classic }
     }
 }
 
@@ -100,7 +101,14 @@ impl Component for DenseTextButton {
         } else {
             Stateful::new(color(p.button)).off(States::new(color(p.button), color(p.hover), color(p.hover), color(p.button)))
         };
-        let surface = SurfaceLook::new(fill).radius(CornerRadius::same(4));
+        let surface = SurfaceLook::new(fill).radius(CornerRadius::same(if p.classic { 0 } else { 4 }));
+        // Classic: a filled button is a raised bevel that sinks when pressed. A selected one keeps its
+        // plain pressed-colour fill (the selected face is the same plate in every theme).
+        let surface = if p.classic && key.face != Face::Quiet && !key.active {
+            surface.kind(SurfaceKind::Raised).kind_down(SurfaceKind::Pressed)
+        } else {
+            surface
+        };
         let surface = if key.face == Face::Outlined { surface.border(Stateful::new(color(p.border)), 1.0) } else { surface };
         DenseStyle {
             surface,

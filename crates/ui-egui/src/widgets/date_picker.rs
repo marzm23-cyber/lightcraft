@@ -208,6 +208,7 @@ struct OptionPalette {
     edge: Color32,
     text: Color32,
     focus: Color32,
+    radius: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, ComponentStyle)]
@@ -251,7 +252,7 @@ impl Component for CalendarOption {
         };
         let edge = if key.selected { color(p.edge) } else { clear };
         OptionStyle {
-            surface: SurfaceLook::new(fill).radius(CornerRadius::same(4)).border(Stateful::new(edge), 1.0),
+            surface: SurfaceLook::new(fill).radius(CornerRadius::same(p.radius)).border(Stateful::new(edge), 1.0),
             focus: FocusLook::new(Stroke::new(2.0, p.focus), -2.0),
             metrics: Metrics::new(),
         }
@@ -289,6 +290,7 @@ fn option(ui: &mut Ui, id: String, text: RichText, label: String, selected: bool
             edge: t.accent.gamma_multiply(opacity),
             text: t.text_label,
             focus: t.focus,
+            radius: t.radius(4),
         },
         selected,
         galley,

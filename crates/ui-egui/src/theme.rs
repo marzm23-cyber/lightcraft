@@ -130,6 +130,8 @@ pub struct Tokens {
     pub strip_w: f32,
     pub slider_row_h: f32,
     pub section_h: f32,
+    /// Classic look: square parts and the framework's one-pixel bevels. Off in the other themes.
+    pub classic: bool,
 }
 
 /// An interface theme. Each belongs to the dark or the light family.
@@ -235,6 +237,7 @@ impl Default for Tokens {
             strip_w: 48.0,
             slider_row_h: 45.0,
             section_h: 57.0,
+            classic: false,
         }
     }
 }
@@ -338,6 +341,7 @@ impl Tokens {
             // Classic: a flat grey desktop look. Five greys, black, white and navy, picked by us;
             // depth comes from 1 px light and dark edges (`crate::bevel`), never from blur.
             ThemeKind::Classic => Tokens {
+                classic: true,
                 ring_active: rgb(0x000080),
                 ring_inner: rgb(0xffffff),
                 ring_selected: rgb(0x000000),
@@ -373,6 +377,11 @@ impl Tokens {
                 ..base
             },
         }
+    }
+
+    /// A corner radius for `r` points: 0 in the Classic theme, whose parts are square.
+    pub fn radius(&self, r: u8) -> u8 {
+        if self.classic { 0 } else { r }
     }
 
     pub fn get(ctx: &egui::Context) -> Tokens {
@@ -586,7 +595,7 @@ pub fn framework_theme(kind: ThemeKind) -> Option<Arc<craft::theme::ThemeDef>> {
 pub const SCRIM_ALPHA: u8 = 140;
 
 fn build_framework_theme(kind: ThemeKind) -> Option<craft::theme::ThemeDef> {
-    use craft::theme::{ColorToken as C, ModeSeeds, Rgba, ThemeId, Variants};
+    use craft::theme::{ColorToken as C, EdgeSeed, KnobShape, ModeSeeds, RadiusSet, Rgba, ShapeSeed, ThemeId, Variants};
     let base = craft::theme::builtins().iter().find(|theme| theme.id.as_str() == craft::theme::SUITE_DEFAULT)?;
     let t = Tokens::for_kind(kind);
     let mut theme = base.clone();
@@ -621,6 +630,23 @@ fn build_framework_theme(kind: ThemeKind) -> Option<craft::theme::ThemeDef> {
         pins.colors.insert(token, Rgba::from(color));
     }
     pins.colors.insert(C::SurfaceScrim, Rgba::BLACK.with_alpha(SCRIM_ALPHA));
+    if kind == ThemeKind::Classic {
+        // Square parts, an upright slider tab and a two-tone one-pixel bevel on every surface the framework
+        // draws (buttons, fields, sliders, panels): white on the lit sides, grey on the shaded ones, black outline.
+        let square = RadiusSet { sm: 0.0, control: 0.0, surface: 0.0, window: 0.0, panel: 0.0, button: 0.0, pill: 0.0 };
+        theme.shape = Some(ShapeSeed {
+            radius: Some(square),
+            radius_offset: None,
+            button_radius: Some(0.0),
+            edge: Some(EdgeSeed::Bevel { width: 1.0 }),
+            knob: Some(KnobShape::Tab),
+            wells: None,
+        });
+        let pins = &mut theme.pins.light;
+        for (token, color) in [(C::EdgeLight, Color32::WHITE), (C::EdgeDark, Color32::from_rgb(0x80, 0x80, 0x80)), (C::LineOutline, Color32::BLACK)] {
+            pins.colors.insert(token, Rgba::from(color));
+        }
+    }
     Some(theme)
 }
 
@@ -767,6 +793,19 @@ mod tests {
             }
             // the thin inner line of the active ring is the ring's opposite: it parts the ring from the photo's edge
             assert!(contrast(t.ring_inner, t.ring_active) >= 3.0, "{kind:?}: inner line against the active ring");
+        }
+    }
+
+    /// Classic is the one square, bevelled theme: its parts have no corner radius, and the framework
+    /// draws a one-pixel two-tone edge on its surfaces. The other themes keep their rounded parts.
+    #[test]
+    fn only_classic_is_square_and_bevelled() {
+        use craft::theme::EdgeSeed;
+        for kind in ThemeKind::ALL {
+            let classic = kind == ThemeKind::Classic;
+            assert_eq!(Tokens::for_kind(kind).radius(4) == 0, classic, "{kind:?}");
+            let bevel = framework_theme(kind).and_then(|theme| theme.shape).and_then(|shape| shape.edge);
+            assert_eq!(matches!(bevel, Some(EdgeSeed::Bevel { .. })), classic, "{kind:?}");
         }
     }
 

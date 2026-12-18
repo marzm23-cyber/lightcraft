@@ -169,11 +169,21 @@ struct Palette {
     hover: Color32,
     pressed: Color32,
     text: Color32,
+    classic: bool,
 }
 
 impl From<&Tokens> for Palette {
     fn from(t: &Tokens) -> Self {
-        Self { accent: t.accent, focus: t.focus, reject: t.reject, button: t.button, hover: t.hover, pressed: t.pressed, text: t.text }
+        Self {
+            accent: t.accent,
+            focus: t.focus,
+            reject: t.reject,
+            button: t.button,
+            hover: t.hover,
+            pressed: t.pressed,
+            text: t.text,
+            classic: t.classic,
+        }
     }
 }
 
@@ -289,7 +299,17 @@ impl Component for FaceButton {
         let border = by_state(|l| l.border.unwrap_or(Color32::TRANSPARENT));
         let content = by_state(|l| l.content);
         FaceStyle {
-            surface: craft::ui::style::SurfaceLook::new(surface_fill).radius(CornerRadius::same(key.size.radius() as u8)).border(border, 1.0),
+            surface: {
+                let look = craft::ui::style::SurfaceLook::new(surface_fill)
+                    .radius(CornerRadius::same(if key.palette.classic { 0 } else { key.size.radius() as u8 }))
+                    .border(border, 1.0);
+                // Classic: a button that has a fill is a raised bevel that sinks when pressed
+                if key.palette.classic && states[0].fill.is_some() {
+                    look.kind(craft::ui::style::SurfaceKind::Raised).kind_down(craft::ui::style::SurfaceKind::Pressed)
+                } else {
+                    look
+                }
+            },
             // inside the control, so a narrow panel's clipping never hides the keyboard focus ring
             focus: FocusLook::new(Stroke::new(2.0, key.palette.focus), -2.0),
             metrics: Metrics::new(),
