@@ -232,6 +232,30 @@ const MENU: Picture = [
     0x000000, 0x000000, 0x0ffff0, 0x0ffff0, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0x000000,
 ];
 
+// pixelarticons `eraser`
+const ERASER: Picture = [
+    0x000000, 0x000000, 0x000000, 0x000000, 0x000600, 0x000600, 0x001980, 0x001980, 0x006060, 0x006060, 0x019818, 0x019818, 0x060660, 0x060660,
+    0x180180, 0x180180, 0x060600, 0x060600, 0x01fff8, 0x01fff8, 0x000000, 0x000000, 0x000000, 0x000000,
+];
+
+// pixelarticons `circle`
+const CIRCLE: Picture = [
+    0x000000, 0x000000, 0x03ffc0, 0x03ffc0, 0x0c0030, 0x0c0030, 0x30000c, 0x30000c, 0x30000c, 0x30000c, 0x30000c, 0x30000c, 0x30000c, 0x30000c,
+    0x30000c, 0x30000c, 0x30000c, 0x30000c, 0x0c0030, 0x0c0030, 0x03ffc0, 0x03ffc0, 0x000000, 0x000000,
+];
+
+// pixelarticons `copy`
+const COPY: Picture = [
+    0x000000, 0x000000, 0x0fff00, 0x0fff00, 0x3000c0, 0x3000c0, 0x30fff0, 0x30fff0, 0x33000c, 0x33000c, 0x33000c, 0x33000c, 0x33000c, 0x33000c,
+    0x33000c, 0x33000c, 0x0f000c, 0x0f000c, 0x03000c, 0x03000c, 0x00fff0, 0x00fff0, 0x000000, 0x000000,
+];
+
+// pixelarticons `flag`
+const FLAG: Picture = [
+    0x000000, 0x000000, 0x0c0000, 0x0c0000, 0x0ffff0, 0x0ffff0, 0x0c00c0, 0x0c00c0, 0x0c0300, 0x0c0300, 0x0c00c0, 0x0c00c0, 0x0ffff0, 0x0ffff0,
+    0x0c0000, 0x0c0000, 0x0c0000, 0x0c0000, 0x0c0000, 0x0c0000, 0x0c0000, 0x0c0000, 0x000000, 0x000000,
+];
+
 fn picture(icon: Icon) -> Option<&'static Picture> {
     Some(match icon {
         Icon::Folder | Icon::Album => &FOLDER,
@@ -271,6 +295,13 @@ fn picture(icon: Icon) -> Option<&'static Picture> {
         Icon::More => &MORE_HORIZONTAL,
         Icon::Rotate => &RELOAD,
         Icon::Filter => &MENU,
+        Icon::Eraser => &ERASER,
+        Icon::Presets | Icon::Circle => &CIRCLE,
+        Icon::Versions => &COPY,
+        Icon::Activity => &CLOCK,
+        Icon::Dots => &MORE_HORIZONTAL,
+        Icon::FlagPick | Icon::FlagPickFilled => &FLAG,
+        Icon::StarFilled => &STAR,
         _ => return None,
     })
 }
@@ -283,7 +314,8 @@ fn body_colour(icon: Icon) -> Option<Color32> {
         Icon::Folder | Icon::Album => rgb(255, 255, 0),
         Icon::Photos => rgb(160, 224, 255),
         Icon::Info => rgb(0, 128, 255),
-        Icon::Clock | Icon::Calendar => rgb(255, 255, 255),
+        Icon::Clock | Icon::Activity | Icon::Calendar => rgb(255, 255, 255),
+        Icon::StarFilled => rgb(255, 255, 0),
         Icon::Monitor => rgb(0, 128, 128),
         Icon::Trash => rgb(192, 192, 192),
         Icon::Heart => rgb(255, 0, 0),
