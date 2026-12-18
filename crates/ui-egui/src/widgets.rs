@@ -521,7 +521,12 @@ pub fn section_header(ui: &mut Ui, id: &str, title: &str, open: bool, enabled: O
     let (_, r) = ui.allocate_space(vec2(w, 52.0));
     let resp = HitArea::new(title.to_string(), ui.scope_id().with(("section", id))).widget(format!("section:{id}")).expanded(open).show_at(ui, r);
     let p = ui.painter();
-    if ui.rect_contains_pointer(r) {
+    if t.classic {
+        // Classic: the header is a raised bar, like a tab strip
+        let bar = r.shrink2(vec2(6.0, 6.0));
+        p.rect_filled(bar, 0.0, if ui.rect_contains_pointer(r) { t.hover } else { t.button });
+        crate::bevel::paint(p, bar, crate::bevel::Depth::Raised, false);
+    } else if ui.rect_contains_pointer(r) {
         p.rect_filled(r, 0.0, t.chrome.gamma_multiply(1.06));
     }
     let chev = Rect::from_center_size(pos2(r.left() + 30.0, r.center().y), vec2(16.0, 16.0));
@@ -588,6 +593,9 @@ pub fn flyout_row(ui: &mut Ui, id: &str, title: &str, icon: Icon, open: bool) ->
     let resp = HitArea::new(title.to_string(), ui.scope_id().with(("flyout", id))).widget(format!("flyout:{id}")).expanded(open).show_at(ui, r);
     let p = ui.painter();
     p.rect_filled(r, t.radius(4) as f32, if resp.hovered() { t.hover.gamma_multiply(0.8) } else { t.inset });
+    if t.classic {
+        crate::bevel::paint(p, r, crate::bevel::Depth::Raised, false);
+    }
     let tile = Rect::from_min_size(pos2(r.left() + 4.0, r.top() + 4.0), vec2(r.height() - 8.0, r.height() - 8.0));
     p.rect_filled(tile, t.radius(3) as f32, t.chrome.gamma_multiply(1.15));
     paint(p, tile.shrink(3.0), icon, t.text_label);
