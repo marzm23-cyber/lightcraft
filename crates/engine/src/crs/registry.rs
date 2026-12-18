@@ -405,7 +405,11 @@ pub const MAPPED_CRS_FIELDS: &[&str] = &[
     // optics
     "LensProfileEnable",
     "AutoLateralCA",
+    "ChromaticAberrationB",
+    "ChromaticAberrationR",
     "LensManualDistortionAmount",
+    "LensProfileDistortionScale",
+    "LensProfileVignettingScale",
     "VignetteAmount",
     "VignetteMidpoint",
     "DefringePurpleAmount",
@@ -458,9 +462,8 @@ pub const REPORTED_CRS_FIELDS: &[&str] = &[
     "RedEyeInfo",
     "LensBlur",
     // written beside something that already carries the value: quiet at its default (100 % or
-    // an empty set), reported as an unmapped strength anywhere else
-    "LensProfileDistortionScale",
-    "LensProfileVignettingScale",
+    // an empty set), reported as an unmapped strength anywhere else (the distortion and
+    // vignetting strengths are mapped; the profile has no CA strength control)
     "LensProfileChromaticAberrationScale",
     "PointColors",
     // a look's name resolves no further than the look itself
@@ -490,8 +493,6 @@ pub const REPORTED_CRS_FIELDS: &[&str] = &[
     "UprightGuidedDependentDigest",
     "UprightPreview",
     // a real setting or container LightCraft does not apply: the import reports it unmapped
-    "ChromaticAberrationB",
-    "ChromaticAberrationR",
     "Defringe",
     "DepthBasedCorrections",
     "DepthMapInfo",
