@@ -267,6 +267,8 @@ is; import reports either per preset (`Profile “Name” (Lightroom's own)` / `
 References are resolved again whenever profiles are imported or deleted, so a pack's profiles and presets can come in
 either order. The look's embedded `Parameters` are not read.
 
+A photo's own `crs:Look` (sidecar, embedded XMP, catalog) is read only when it names one of Lightroom's basic profiles above: the photo then selects our matching profile at the look's amount, so a photo edited with `Adobe Monochrome` renders in black and white. Every other look on a photo stays reported as `Look` in `unmapped` and changes nothing.
+
 **Not mapped:** camera profiles (`CameraProfile`; we have our own profile set), red eye, lens blur,
 process-version 2010 field names, AI features, and the RGB channel mixer (Lightroom has none; it is kept in LightCraft's
 own settings). Local adjustments and spot removal are read as described below.

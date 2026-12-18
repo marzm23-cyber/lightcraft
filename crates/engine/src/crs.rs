@@ -367,6 +367,18 @@ pub fn to_partial(props: &Props, target: Target) -> Value {
         (None, None) => {}
     }
 
+    // ---- Profile named by a photo's own Look (basic profiles only)
+    // A Look whose name is one of the six basic profiles selects our matching
+    // profile. Any other Look stays reported as unmapped.
+    if target != Target::Any
+        && let Some(look) = crate::profile_refs::look_ref(props)
+        && let crate::profile_refs::Resolved::BuiltIn(id) = crate::profile_refs::resolve(&look, &[])
+    {
+        note("crs:Look");
+        put(o, "profile.id", json!(id));
+        put(o, "profile.amount", look["amount"].clone());
+    }
+
     // ---- Treatment + B&W mix
     if let Some(bw) = boolean(props, "crs:ConvertToGrayscale") {
         put(o, "treatment", json!(if bw { "bw" } else { "color" }));
