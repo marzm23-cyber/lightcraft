@@ -10,7 +10,7 @@ use craft::behavior::Metrics;
 use craft::theme::{Stateful, States};
 use craft::ui::contract::{Common, Component, Cx, MeasureCx, NoValue, Outcome, PaintUi, Props as _, Role, Show as _, Styled as _};
 use craft::ui::primitives::{Glyph, IconSpec};
-use craft::ui::style::{ComponentStyle, FocusLook, StyleColor, StyleCx, SurfaceLook, UiTokens};
+use craft::ui::style::{ComponentStyle, FocusLook, StyleColor, StyleCx, SurfaceKind, SurfaceLook, UiTokens};
 use egui::{Color32, CornerRadius, Painter, Rect, Response, Stroke, Ui, Vec2, vec2};
 
 use crate::icons::Icon;
@@ -25,6 +25,7 @@ struct Palette {
     selected: Color32,
     disabled: Color32,
     focus: Color32,
+    classic: bool,
 }
 
 impl From<&Tokens> for Palette {
@@ -37,6 +38,7 @@ impl From<&Tokens> for Palette {
             selected: t.pick,
             disabled: t.text_disabled,
             focus: t.focus,
+            classic: t.classic,
         }
     }
 }
@@ -96,7 +98,11 @@ impl Component for CompactIconButton {
         let rest = color(if key.active { p.selected } else { p.icon });
         let hover = color(if key.active { p.selected } else { p.text });
         CompactStyle {
-            plate: SurfaceLook::new(plate).radius(CornerRadius::same(4)),
+            plate: {
+                let look = SurfaceLook::new(plate).radius(CornerRadius::same(if p.classic { 0 } else { 4 }));
+                // Classic: flat until used, then a sunken bevel while pressed or selected
+                if p.classic { look.kind_down(SurfaceKind::Pressed).kind_on(SurfaceKind::Pressed) } else { look }
+            },
             glyph: Stateful::new(rest).off(States::new(rest, hover, hover, color(p.disabled))),
             focus: FocusLook::new(Stroke::new(2.0, p.focus), -2.0),
             metrics: Metrics::new(),

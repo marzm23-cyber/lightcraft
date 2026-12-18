@@ -5,9 +5,13 @@ accent and shadows with no blur. It is picked like the other themes (Settings â–
 `view.theme {"theme": "classic"}`). Its look is our own: five greys, black, white and navy. It
 copies no other product's files, and its name is a plain descriptive word.
 
-Milestone 1 (this change) adds the theme tokens, square corners, hard shadows and the
-`crate::bevel` helper. Later milestones draw the bevels on buttons, panels and sliders, and add
-icons and a pixel font once their licences are cleared.
+Milestone 1 added the theme tokens, square corners, hard shadows and the `crate::bevel` helper.
+
+Milestone 2 turns on the framework's own shape settings for Classic (zero radii, a one-pixel
+two-tone bevel on its surfaces, upright slider tabs) and makes the app's own buttons square, with
+a raised bevel that sinks when pressed. A selected text button keeps its plain pressed-colour fill.
+Still to do: bevels on app-drawn panels, a navy title bar, an icon toolbar and icons (their
+licence needs a decision first).
 
 ## Licence audit of the design kit that inspired it
 
