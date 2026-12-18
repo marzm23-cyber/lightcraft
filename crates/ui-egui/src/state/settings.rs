@@ -79,6 +79,7 @@ pub enum LightTheme {
     #[default]
     Silver,
     Paper,
+    Classic,
 }
 
 impl DarkTheme {
@@ -92,11 +93,12 @@ impl DarkTheme {
 }
 
 impl LightTheme {
-    pub const ALL: [LightTheme; 2] = [LightTheme::Silver, LightTheme::Paper];
+    pub const ALL: [LightTheme; 3] = [LightTheme::Silver, LightTheme::Paper, LightTheme::Classic];
     pub fn kind(self) -> crate::theme::ThemeKind {
         match self {
             LightTheme::Silver => crate::theme::ThemeKind::Silver,
             LightTheme::Paper => crate::theme::ThemeKind::Paper,
+            LightTheme::Classic => crate::theme::ThemeKind::Classic,
         }
     }
 }
@@ -409,6 +411,7 @@ impl AppSettings {
             ThemeKind::Midnight => self.dark_theme = DarkTheme::Midnight,
             ThemeKind::Silver => self.light_theme = LightTheme::Silver,
             ThemeKind::Paper => self.light_theme = LightTheme::Paper,
+            ThemeKind::Classic => self.light_theme = LightTheme::Classic,
         }
         self.appearance_mode = if kind.is_dark() { AppearanceMode::Dark } else { AppearanceMode::Light };
     }

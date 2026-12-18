@@ -4,7 +4,8 @@
 //!
 //! Themes come in two families, picked by the Appearance Mode setting (Settings ▸ Interface):
 //! - dark: **Charcoal** (the default dark look) and **Midnight** (near black);
-//! - light: **Silver** (light grey chrome) and **Paper** (near white).
+//! - light: **Silver** (light grey chrome), **Paper** (near white) and **Classic** (flat grey, square
+//!   corners, hard edges, no blurred shadows; see `docs/classic-theme.md`).
 
 use std::sync::Arc;
 
@@ -139,10 +140,11 @@ pub enum ThemeKind {
     Midnight,
     Silver,
     Paper,
+    Classic,
 }
 
 impl ThemeKind {
-    pub const ALL: [ThemeKind; 4] = [ThemeKind::Charcoal, ThemeKind::Midnight, ThemeKind::Silver, ThemeKind::Paper];
+    pub const ALL: [ThemeKind; 5] = [ThemeKind::Charcoal, ThemeKind::Midnight, ThemeKind::Silver, ThemeKind::Paper, ThemeKind::Classic];
 
     pub fn is_dark(self) -> bool {
         matches!(self, ThemeKind::Charcoal | ThemeKind::Midnight)
@@ -155,6 +157,7 @@ impl ThemeKind {
             ThemeKind::Midnight => "midnight",
             ThemeKind::Silver => "silver",
             ThemeKind::Paper => "paper",
+            ThemeKind::Classic => "classic",
         }
     }
 
@@ -165,6 +168,7 @@ impl ThemeKind {
             ThemeKind::Midnight => "Midnight",
             ThemeKind::Silver => "Silver",
             ThemeKind::Paper => "Paper",
+            ThemeKind::Classic => "Classic",
         }
     }
 }
@@ -329,6 +333,43 @@ impl Tokens {
                 pick: rgb(0x2a2a2a),
                 reject: rgb(0xc83434),
                 caution: rgb(0xb0761a),
+                ..base
+            },
+            // Classic: a flat grey desktop look. Five greys, black, white and navy, picked by us;
+            // depth comes from 1 px light and dark edges (`crate::bevel`), never from blur.
+            ThemeKind::Classic => Tokens {
+                ring_active: rgb(0x000080),
+                ring_inner: rgb(0xffffff),
+                ring_selected: rgb(0x000000),
+                chrome: rgb(0xc0c0c0),
+                canvas: rgb(0x808080),
+                grid_bg: rgb(0x9a9a9a),
+                cell: rgb(0xc0c0c0),
+                cell_selected: rgb(0xa8a8c8),
+                skeleton: rgb(0xe0e0e0),
+                divider: rgb(0x808080),
+                inset: rgb(0xb0b0b0),
+                field: rgb(0xffffff),
+                field_border: rgb(0x000000),
+                button: rgb(0xd8d8d8),
+                button_border: rgb(0x000000),
+                hover: rgb(0xececec),
+                pressed: rgb(0xaaaaaa),
+                tool_active: rgb(0xb4b4dc),
+                text: rgb(0x000000),
+                text_label: rgb(0x000000),
+                text_dim: rgb(0x303030),
+                text_disabled: rgb(0x707070),
+                icon: rgb(0x000000),
+                track: rgb(0x808080),
+                thumb: rgb(0x404040),
+                thumb_hover: rgb(0x000000),
+                accent: rgb(0x000080),
+                focus: rgb(0x000080),
+                star: rgb(0x000000),
+                pick: rgb(0x000000),
+                reject: rgb(0xa00000),
+                caution: rgb(0x805000),
                 ..base
             },
         }
@@ -631,6 +672,7 @@ pub fn apply_kind(ctx: &egui::Context, kind: ThemeKind) {
         d.insert_temp(theme_id(), kind);
     });
     let dark = kind.is_dark();
+    let classic = kind == ThemeKind::Classic;
     let mut v = if dark { Visuals::dark() } else { Visuals::light() };
     v.panel_fill = t.chrome;
     v.window_fill = t.chrome;
@@ -645,6 +687,17 @@ pub fn apply_kind(ctx: &egui::Context, kind: ThemeKind) {
     let (popup, window) = if dark { (140, 160) } else { (50, 60) };
     v.popup_shadow = egui::epaint::Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(popup) };
     v.window_shadow = egui::epaint::Shadow { offset: [0, 8], blur: 30, spread: 0, color: Color32::from_black_alpha(window) };
+    if classic {
+        // square corners, hard 1 px edges, a plain hard offset instead of a blurred shadow
+        v.window_corner_radius = CornerRadius::ZERO;
+        v.menu_corner_radius = CornerRadius::ZERO;
+        v.window_stroke = Stroke::new(1.0, Color32::BLACK);
+        v.selection.bg_fill = t.accent;
+        v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+        let hard = egui::epaint::Shadow { offset: [3, 3], blur: 0, spread: 0, color: Color32::BLACK };
+        v.popup_shadow = hard;
+        v.window_shadow = hard;
+    }
     let w = &mut v.widgets;
     // Each widget state's fills, radius and foreground; the borders follow below.
     for (widget, fill) in [
@@ -656,7 +709,7 @@ pub fn apply_kind(ctx: &egui::Context, kind: ThemeKind) {
     ] {
         widget.bg_fill = fill;
         widget.weak_bg_fill = fill;
-        widget.corner_radius = CornerRadius::same(4);
+        widget.corner_radius = if classic { CornerRadius::ZERO } else { CornerRadius::same(4) };
         widget.fg_stroke = Stroke::new(1.0, t.text_label);
     }
     w.noninteractive.bg_stroke = Stroke::new(1.0, t.divider);
@@ -915,7 +968,7 @@ mod tests {
     /// (`exp(40 / 200)`) instead of growing with the longer scroll.
     #[test]
     fn a_wheel_notch_scrolls_further_but_zooms_as_before_in_every_theme() {
-        for kind in [ThemeKind::Charcoal, ThemeKind::Midnight, ThemeKind::Silver, ThemeKind::Paper] {
+        for kind in ThemeKind::ALL {
             let ctx = egui::Context::default();
             apply_kind(&ctx, kind);
             let (line, zoom) = ctx.options(|o| (o.input_options.line_scroll_speed, o.input_options.scroll_zoom_speed));
