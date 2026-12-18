@@ -73,7 +73,7 @@ pub(crate) fn show_in_shell(app: &mut LightcraftApp, ui: &mut egui::Ui, rtl: boo
 
 pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
-    egui::Panel::right("tool_strip").exact_size(t.strip_w).resizable(false).frame(panel_frame(&t)).show(ui, |ui| {
+    let panel = egui::Panel::right("tool_strip").exact_size(t.strip_w).resizable(false).frame(panel_frame(&t)).show(ui, |ui| {
         crate::widgets::announce_region(ui, egui::accesskit::Role::Toolbar, crate::i18n::tr("Tool strip"));
         let has_photo = app.session.active().is_some();
         // Keywords and Info sit at the bottom, ending at the bottom margin as Presets starts at the top one.
@@ -109,6 +109,9 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
             });
         }
     });
+    if t.classic {
+        crate::bevel::rule(&ui.ctx().layer_painter(ui.layer_id()), panel.response.rect, crate::bevel::Side::Left);
+    }
 }
 
 /// Scrolls the strip to a button the keyboard focus has just moved to, when it is out of view: whether the focus
