@@ -786,6 +786,43 @@ fn lightroom_profile_bookkeeping_is_not_reported() {
     assert_eq!(unmapped(&scaled), ["LensProfileDistortionScale"]);
 }
 
+/// A packet that names a profile through `crs:Look`, as a photo's own settings do.
+fn look_packet(name: &str) -> String {
+    format!(
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+ <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Version="99.0" crs:Exposure2012="+0.5">
+  <crs:Look rdf:parseType="Resource"><crs:Name>{name}</crs:Name><crs:Amount>1.000000</crs:Amount></crs:Look>
+ </rdf:Description></rdf:RDF></x:xmpmeta>"#
+    )
+}
+
+#[test]
+fn a_photos_basic_profile_look_selects_our_matching_profile() {
+    // a photo whose edit names the other app's Monochrome profile renders in black and white, not colour
+    for target in [Target::RawAbsolute, Target::RawRelative, Target::Rendered] {
+        let (partial, unmapped) = to_partial_report(&props(&look_packet("Adobe Monochrome")), None, target, 1.5);
+        assert_eq!(partial["profile"]["id"], json!("lc.mono"), "{target:?}");
+        assert_eq!(partial["profile"]["amount"], json!(100.0));
+        assert!(!unmapped.contains(&"Look".to_string()), "{unmapped:?}");
+    }
+    // the profile reaches the photo's settings
+    let settings = apply_partial(&DevelopSettings::default(), &to_partial(&props(&look_packet("Adobe Monochrome")), Target::RawAbsolute), 1.0);
+    assert_eq!(settings.profile.id, "lc.mono");
+}
+
+#[test]
+fn a_look_that_stays_unavailable_is_still_reported_and_selects_nothing() {
+    // another app's own creative profile and a third-party one can't be used: reported, profile untouched
+    for name in ["Adobe Standard", "Artistic 01", "Some Film Pack Look"] {
+        let (partial, unmapped) = to_partial_report(&props(&look_packet(name)), None, Target::RawAbsolute, 1.5);
+        assert!(partial.get("profile").is_none(), "{name}: {partial}");
+        assert!(unmapped.contains(&"Look".to_string()), "{name}: {unmapped:?}");
+    }
+    // a preset keeps resolving its look through `profile.look` and imported profiles, not here
+    let (preset, _) = to_partial_report(&props(&look_packet("Adobe Monochrome")), None, Target::Any, 1.5);
+    assert!(preset.get("profile").is_none(), "{preset}");
+}
+
 #[test]
 fn disabled_lens_profile_switch_keeps_embedded_corrections() {
     // Lightroom applies a file's built-in lens corrections regardless of its profile switch,
