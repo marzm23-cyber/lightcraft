@@ -40,7 +40,7 @@ const ZOOM_MENU: &[(&str, Zoom)] = &[
 
 pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
-    egui::Panel::bottom("bottom_bar")
+    let panel = egui::Panel::bottom("bottom_bar")
         .exact_size(t.bottom_bar_h)
         .frame(egui::Frame::NONE.fill(t.chrome).inner_margin(egui::Margin { left: 12, right: 12, top: 0, bottom: 0 }))
         .show(ui, |ui| {
@@ -85,6 +85,9 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
                 .right();
             centre(app, ui, full, left_end + 12.0, right_start - 12.0);
         });
+    if t.classic {
+        crate::bevel::rule(&ui.ctx().layer_painter(ui.layer_id()), panel.response.rect, crate::bevel::Side::Top);
+    }
 }
 
 /// Five 19-point stars, three 22-point flags, seven 3-point gaps, a 6-point group gap

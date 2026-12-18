@@ -71,6 +71,9 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
     if let Some(slot) = slot {
         ui.ctx().layer_painter(ui.layer_id()).set(slot, egui::Shape::rect_filled(panel.response.rect, 0.0, t.chrome));
     }
+    if t.classic {
+        crate::bevel::rule(&ui.ctx().layer_painter(ui.layer_id()), panel.response.rect, crate::bevel::Side::Bottom);
+    }
 }
 
 /// Sidebar toggle, back/forward and, without a native menu bar, the in-window menus.
