@@ -491,9 +491,16 @@ const VIRTUAL_COPY: Picture = [
     0x30000c, 0x30000c, 0x30000c, 0x30000c, 0x3ffffc, 0x3ffffc, 0x000000, 0x000000, 0x000000, 0x000000,
 ];
 
+// own drawing: album
+const ALBUM: Picture = [
+    0x000000, 0x000000, 0x000000, 0x000000, 0x0ffff0, 0x0ffff0, 0x30000c, 0x30000c, 0x33ffcc, 0x33ffcc, 0x3300cc, 0x3300cc, 0x333ccc, 0x333ccc,
+    0x33ffcc, 0x33ffcc, 0x30000c, 0x30000c, 0x0ffff0, 0x0ffff0, 0x000000, 0x000000, 0x000000, 0x000000,
+];
+
 fn picture(icon: Icon) -> Option<&'static Picture> {
     Some(match icon {
-        Icon::Folder | Icon::Album => &FOLDER,
+        Icon::Folder => &FOLDER,
+        Icon::Album => &ALBUM,
         Icon::Search => &SEARCH,
         Icon::Sliders => &SLIDERS,
         Icon::Gear => &SETTINGS_COG,
@@ -585,7 +592,8 @@ fn picture(icon: Icon) -> Option<&'static Picture> {
 fn body_colour(icon: Icon) -> Option<Color32> {
     let rgb = |r: u8, g: u8, b: u8| Some(Color32::from_rgb(r, g, b));
     match icon {
-        Icon::Folder | Icon::Album => rgb(255, 255, 0),
+        Icon::Folder => rgb(255, 255, 0),
+        Icon::Album => rgb(128, 255, 128),
         Icon::Photos => rgb(160, 224, 255),
         Icon::Info => rgb(0, 128, 255),
         Icon::Clock | Icon::Activity | Icon::Calendar => rgb(255, 255, 255),
@@ -693,7 +701,7 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) -> bool {
 mod tests {
     use super::*;
 
-    /// Every picture has ink and stays inside its 24-pixel box, and the icons that share a picture draw alike.
+    /// Every picture has ink and stays inside its 24-pixel box, and a folder and an album do not share one.
     #[test]
     fn every_picture_has_ink_inside_its_box() {
         let icons = [Icon::Folder, Icon::Album, Icon::Search, Icon::Gear, Icon::Trash, Icon::Close, Icon::Check, Icon::Photos];
@@ -702,7 +710,8 @@ mod tests {
             assert!(rows.iter().any(|r| *r != 0), "{icon:?} is blank");
             assert!(rows.iter().all(|r| r >> 24 == 0), "{icon:?} spills out of the box");
         }
-        assert_eq!(picture(Icon::Folder), picture(Icon::Album));
+        // an album is told apart from a folder by its picture
+        assert_ne!(picture(Icon::Folder), picture(Icon::Album));
         // the folder's outline shuts in a body, and the body never overlaps the outline
         let folder = picture(Icon::Folder).expect("a picture");
         let body = enclosed(folder);
