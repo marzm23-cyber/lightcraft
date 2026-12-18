@@ -37,20 +37,20 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The tokens the Classic title bar draws its controls with: white ink on navy, a lighter navy under the pointer.
+/// The tokens the Classic title bar draws its controls with: white ink on navy, a lighter navy under the pointer (a deep navy, #00004a).
 fn on_navy(t: &Tokens) -> Tokens {
-    let navy = egui::Color32::from_rgb(0x00, 0x00, 0x80);
+    let navy = egui::Color32::from_rgb(0x00, 0x00, 0x4a);
     let white = egui::Color32::WHITE;
     Tokens {
         chrome: navy,
         text: white,
         text_label: white,
         text_dim: egui::Color32::from_rgb(0xc0, 0xc0, 0xc0),
-        text_disabled: egui::Color32::from_rgb(0x80, 0x80, 0xc0),
+        text_disabled: egui::Color32::from_rgb(0x70, 0x70, 0xa8),
         icon: white,
-        hover: egui::Color32::from_rgb(0x10, 0x10, 0xa0),
-        pressed: egui::Color32::from_rgb(0x00, 0x00, 0x50),
-        tool_active: egui::Color32::from_rgb(0x00, 0x00, 0x50),
+        hover: egui::Color32::from_rgb(0x12, 0x12, 0x78),
+        pressed: egui::Color32::from_rgb(0x00, 0x00, 0x24),
+        tool_active: egui::Color32::from_rgb(0x00, 0x00, 0x24),
         focus: egui::Color32::from_rgb(0xff, 0xff, 0x00),
         ..*t
     }
