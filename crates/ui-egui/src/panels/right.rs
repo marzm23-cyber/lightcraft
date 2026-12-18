@@ -39,7 +39,7 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
     let panel_rect = ui.max_rect();
     let frame = egui::Frame::NONE.fill(t.chrome).stroke(egui::Stroke::new(1.0, t.divider));
-    frame.show(ui, |ui| {
+    let shown = frame.show(ui, |ui| {
         // the bursts are the view's, not a photo's: they are there without a selection
         if app.ui.right == RightPanel::Bursts {
             super::bursts::show(app, ui);
@@ -143,6 +143,10 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
             ui.data_mut(|d| d.insert_temp(egui::Id::unique(ENDED), scrolled.state.clamped_offset().y));
         }
     });
+    // Classic: the panel is a sunken well in the window
+    if t.classic {
+        crate::bevel::paint(ui.painter(), shown.response.rect, crate::bevel::Depth::Sunken, false);
+    }
 }
 
 /// The panel's scroll area, its offset as the last pass started, and how far
