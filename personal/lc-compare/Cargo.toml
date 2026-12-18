@@ -1,0 +1,20 @@
+[package]
+name = "lc-compare"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Personal tool: mean and 95th-percentile CIEDE2000 between two images"
+publish = false
+
+# Its own workspace, so it stays outside the main LightCraft workspace.
+[workspace]
+
+[dependencies]
+lightcraft-codecs = { path = "../../crates/codecs" }
+lightcraft-color = { path = "../../crates/color" }
+lightcraft-raster = { path = "../../crates/raster" }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
