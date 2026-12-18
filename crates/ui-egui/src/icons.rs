@@ -191,6 +191,10 @@ pub fn paint_turned(p: &Painter, rect: Rect, icon: Icon, color: Color32, radians
 }
 
 fn paint_with(p: &Painter, rect: Rect, icon: Icon, color: Color32, turn: Option<(f32, f32)>) {
+    // Classic draws the icons that have a pixel picture as pixels (not when turned: pixels don't rotate).
+    if turn.is_none() && crate::theme::Tokens::get(p.ctx()).classic && crate::pixel_icons::paint(p, rect, icon, color) {
+        return;
+    }
     let side = rect.width().min(rect.height());
     // All disclosure and navigation chevrons share a 16-point size and stroke.
     let side = if matches!(
