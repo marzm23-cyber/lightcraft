@@ -370,10 +370,7 @@ fn spots_render() {
 
 #[test]
 fn a_brush_with_mask_value_zero_erases_and_a_hard_brush_has_no_feather() {
-    let packet = PACKET.replace(
-        r#"crs:Radius="0.02" crs:MaskValue="1""#,
-        r#"crs:Radius="0.02" crs:CenterWeight="1" crs:MaskValue="0""#,
-    );
+    let packet = PACKET.replace(r#"crs:Radius="0.02" crs:MaskValue="1""#, r#"crs:Radius="0.02" crs:CenterWeight="1" crs:MaskValue="0""#);
     let d = lightcraft_meta::parse_xmp(&packet).unwrap();
     let (partial, _) = crate::crs::to_partial_report(&d.properties, Some(&d.values), crate::crs::Target::Any, 1.5);
     let s = DevelopSettings::default().merged(&partial).expect("valid settings");
