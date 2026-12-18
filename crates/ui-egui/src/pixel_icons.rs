@@ -275,6 +275,63 @@ fn picture(icon: Icon) -> Option<&'static Picture> {
     })
 }
 
+/// The body colour of an icon whose outline shuts in a shape: the sixteen-colour palette's yellow, white, pale blue
+/// and grey. Icons that are only lines have none.
+fn body_colour(icon: Icon) -> Option<Color32> {
+    let rgb = |r: u8, g: u8, b: u8| Some(Color32::from_rgb(r, g, b));
+    match icon {
+        Icon::Folder | Icon::Album => rgb(255, 255, 0),
+        Icon::Photos => rgb(160, 224, 255),
+        Icon::Info => rgb(0, 128, 255),
+        Icon::Clock | Icon::Calendar => rgb(255, 255, 255),
+        Icon::Monitor => rgb(0, 128, 128),
+        Icon::Trash => rgb(192, 192, 192),
+        Icon::Heart => rgb(255, 0, 0),
+        Icon::Tag => rgb(255, 255, 0),
+        Icon::Sidebar => rgb(255, 255, 255),
+        Icon::Eye => rgb(255, 255, 255),
+        _ => None,
+    }
+}
+
+/// The picture's empty pixels that the outline shuts in: every empty pixel the border cannot be reached from
+/// through empty pixels (a flood from the edges, four ways).
+fn enclosed(rows: &Picture) -> Picture {
+    let ink = |x: usize, y: usize| rows[y] >> (23 - x) & 1 == 1;
+    let mut outside = [[false; 24]; 24];
+    let mut stack = Vec::new();
+    for i in 0..24 {
+        stack.extend([(i, 0), (i, 23), (0, i), (23, i)]);
+    }
+    while let Some((x, y)) = stack.pop() {
+        if outside[y][x] || ink(x, y) {
+            continue;
+        }
+        outside[y][x] = true;
+        if x > 0 {
+            stack.push((x - 1, y));
+        }
+        if x < 23 {
+            stack.push((x + 1, y));
+        }
+        if y > 0 {
+            stack.push((x, y - 1));
+        }
+        if y < 23 {
+            stack.push((x, y + 1));
+        }
+    }
+    let mut inside = [0u32; 24];
+    for y in 0..24 {
+        for x in 0..24 {
+            if !ink(x, y) && !outside[y][x] {
+                inside[y] |= 1 << (23 - x);
+            }
+        }
+    }
+    inside
+}
+
 /// Draw `icon` as pixels centred in `rect` in `color`, each picture pixel a whole number of screen pixels
 /// (at least one), so the edges stay sharp. Returns false when the icon has no pixel picture (the caller
 /// then draws the vector one).
@@ -292,6 +349,25 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) -> bool {
     let origin = rect.center() - vec2(24.0, 24.0) * unit / 2.0;
     let snap = |v: f32| (v * ppp).round() / ppp;
     let origin = pos2(snap(origin.x), snap(origin.y));
+    // closed shapes get a body colour, as on the old desktop: the pixels the outline shuts in
+    if let Some(body) = body_colour(icon) {
+        let inside = enclosed(rows);
+        for (y, row) in inside.iter().enumerate() {
+            let mut x = 0;
+            while x < 24 {
+                if row >> (23 - x) & 1 == 0 {
+                    x += 1;
+                    continue;
+                }
+                let start = x;
+                while x < 24 && row >> (23 - x) & 1 == 1 {
+                    x += 1;
+                }
+                let min = origin + vec2(start as f32, y as f32) * unit;
+                p.rect_filled(Rect::from_min_size(min, vec2((x - start) as f32, 1.0) * unit), 0.0, body);
+            }
+        }
+    }
     for (y, row) in rows.iter().enumerate() {
         let mut x = 0;
         while x < 24 {
@@ -324,5 +400,12 @@ mod tests {
             assert!(rows.iter().all(|r| r >> 24 == 0), "{icon:?} spills out of the box");
         }
         assert_eq!(picture(Icon::Folder), picture(Icon::Album));
+        // the folder's outline shuts in a body, and the body never overlaps the outline
+        let folder = picture(Icon::Folder).expect("a picture");
+        let body = enclosed(folder);
+        assert!(body.iter().any(|r| *r != 0));
+        assert!(folder.iter().zip(body).all(|(ink, inside)| ink & inside == 0));
+        // a line-only icon shuts in nothing
+        assert!(enclosed(picture(Icon::Plus).expect("a picture")).iter().all(|r| *r == 0));
     }
 }
