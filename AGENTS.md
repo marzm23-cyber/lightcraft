@@ -84,3 +84,15 @@ L0 `geom`, `color`, `raster`, `fetch`, `sysmem`, `wincolor` -> L1 `raw`, `codecs
 
 ### Running the app
 `cargo run --release -p lightcraft -- --control 7980` starts the app with the control server (`docs/control-protocol.md`); `lightcraft-cli snapshot` renders headless screenshots; `lightcraft-cli mcp` serves MCP (`docs/mcp.md`). Long-running work uses the activity stack (`docs/background-tasks.md`). Status and priorities: `ROADMAP.md`, `docs/gaps.md`, `docs/parity-checklist.md` (tracker maintenance is described there). Its RFC-0052 headless count is computed: a row is `yes` only when every `cmd:` it cites is an engine command (not `UI_COMMANDS`); other rows may carry `` `headless:no` ``/`` `headless:partial` `` plus a `` `reach:` `` (`window`, `os`, `engine-gap`), never `headless:yes`. `plan/` is an optional gitignored notebook.
+
+### Personal fork rules
+- This is the owner's personal fork of storytold/lightcraft. Every rule above still applies: clean room (rule 23), no unwrap/expect/panic outside tests, no `allow` to silence lints, no new dependency off the licence list, never touch `.github/workflows/`.
+- Never commit, copy into the repo, paste into a PR or print in full: presets (.xmp, .lrtemplate, .lcpreset, .lceffect), profiles (.dcp, .cube, .icc, .icm, XMP looks), catalogs (.lrcat, .lrdata, backups), raw files, exports, or anything from Adobe or a paid pack. They live outside the repo. Reports name counts, field names and setting names only.
+- Never read Adobe's application folders. Only use files the owner put in the test folder he named.
+- Own tools live in `personal/<tool>/`, each with its own `[workspace]` table so it stays outside the main workspace. Notes and reports live in `docs/personal/`.
+- One milestone per PR, on a branch named `m<N>-<slug>`. Never merge, approve or close a PR. Never push to `main`. Never open anything on storytold/lightcraft; draft upstream text in `docs/personal/upstream/` instead.
+- Checks: `cargo xtask ci --quick --base upstream/main` for every PR; full `cargo xtask ci` for M0 and M5. Use `cargo xtask test -p <pkg>`, never `cargo test --workspace`. Build with `CARGO_BUILD_JOBS=1`. Say in the PR exactly what ran and what didn't.
+- Build log: one new file per milestone, `docs/personal/build-log/<milestone>.md` (milestone, what works, what doesn't, next step). Never edit another milestone's file.
+- Touch as few upstream files as possible. A fix that belongs upstream also gets a draft in `docs/personal/upstream/<slug>.md`.
+- The owner doesn't code. Any step he must take goes in the PR as one action per line, with the exact command to paste.
+- Stop after two different failed fixes for the same error, leave the PR as a draft, and explain the error in plain words.
