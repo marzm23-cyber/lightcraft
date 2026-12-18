@@ -24,7 +24,39 @@ fn window_handle(ui: &mut egui::Ui, bar: Rect) {
 /// bar, sidebar and back/forward buttons, the centred search field, the filter button with its
 /// active count, and the right-side action icons.
 pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
-    let t = Tokens::get(ui.ctx());
+    let theme = Tokens::get(ui.ctx());
+    // Classic: the bar is the window's title bar, navy with white text and icons. The controls inside it
+    // read these tokens while the bar is drawn; the theme's own are put back afterwards.
+    let t = if theme.classic { on_navy(&theme) } else { theme };
+    if theme.classic {
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::NULL, t));
+    }
+    draw(app, ui, t);
+    if theme.classic {
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::NULL, theme));
+    }
+}
+
+/// The tokens the Classic title bar draws its controls with: white ink on navy, a lighter navy under the pointer.
+fn on_navy(t: &Tokens) -> Tokens {
+    let navy = egui::Color32::from_rgb(0x00, 0x00, 0x80);
+    let white = egui::Color32::WHITE;
+    Tokens {
+        chrome: navy,
+        text: white,
+        text_label: white,
+        text_dim: egui::Color32::from_rgb(0xc0, 0xc0, 0xc0),
+        text_disabled: egui::Color32::from_rgb(0x80, 0x80, 0xc0),
+        icon: white,
+        hover: egui::Color32::from_rgb(0x10, 0x10, 0xa0),
+        pressed: egui::Color32::from_rgb(0x00, 0x00, 0x50),
+        tool_active: egui::Color32::from_rgb(0x00, 0x00, 0x50),
+        focus: egui::Color32::from_rgb(0xff, 0xff, 0x00),
+        ..*t
+    }
+}
+
+fn draw(app: &mut LightcraftApp, ui: &mut egui::Ui, t: Tokens) {
     // room for the traffic lights; in full screen they are gone, and the sidebar button sits as far
     // from the left edge as the Discord button from the right (12 margin + 4)
     let left = match (app.integrated_titlebar, app.window_is_fullscreen) {
@@ -42,6 +74,9 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
         .exact_size(t.top_bar_h)
         .frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin { left, right: 12, top: 0, bottom: 0 }))
         .show(ui, |ui| {
+            if t.classic {
+                ui.visuals_mut().override_text_color = Some(t.text_label);
+            }
             crate::widgets::announce_region(ui, egui::accesskit::Role::Toolbar, crate::i18n::tr("Top bar"));
             let full = ui.max_rect();
             // The whole bar, its margins included. The search field is centred on this and not on

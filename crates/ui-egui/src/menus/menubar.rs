@@ -1339,6 +1339,35 @@ fn measuring(ui: &egui::Ui) -> bool {
 /// used. Titles are published as `menu:<title>` (`menu:all` for the collapsed one), every row as
 /// `menuitem:<command id>`, every submenu row as `menusub:<label>` and every level of rows as
 /// `menu-level:<depth>`.
+/// The Classic title bar is navy, so the in-window menu titles need a theme with white ink on navy. None in
+/// the other themes.
+fn navy_menu_scope(ctx: &egui::Context) -> Option<craft::ui::runtime::env::ThemeScope> {
+    use craft::theme::{ColorToken as C, Rgba};
+    use craft::ui::runtime::env::ThemeScope;
+    use std::sync::{Arc, LazyLock};
+
+    static THEME: LazyLock<Option<Arc<craft::theme::ThemeDef>>> = LazyLock::new(|| {
+        let mut theme = (*crate::theme::framework_theme(crate::theme::ThemeKind::Classic)?).clone();
+        let pins = &mut theme.pins.light;
+        let rgb = |r: u8, g: u8, b: u8| Rgba::from(egui::Color32::from_rgb(r, g, b));
+        for (token, color) in [
+            (C::TextNormal, rgb(255, 255, 255)),
+            (C::TextMuted, rgb(255, 255, 255)),
+            (C::TextFaint, rgb(192, 192, 192)),
+            (C::StateHover, rgb(0x10, 0x10, 0xa0)),
+            (C::StatePressed, rgb(0, 0, 0x50)),
+        ] {
+            pins.refs.remove(&token);
+            pins.colors.insert(token, color);
+        }
+        Some(Arc::new(theme))
+    });
+    if crate::theme::current(ctx) != Some(crate::theme::ThemeKind::Classic) {
+        return None;
+    }
+    THEME.clone().map(|theme| ThemeScope::new().theme(theme))
+}
+
 pub fn show_in_window(app: &mut LightcraftApp, ui: &mut egui::Ui, max_width: f32) -> f32 {
     use craft::ui::contract::{Props as _, Show as _};
     use craft::ui::menu::{MenuBar, MenuTitle};
@@ -1363,12 +1392,23 @@ pub fn show_in_window(app: &mut LightcraftApp, ui: &mut egui::Ui, max_width: f32
             .collect();
         // The bar is placed in its room, so the titles that do not fit go into its "…" or "Menu" title. A measuring
         // or sizing run must never open a menu: disabled, its titles sense nothing.
-        MenuBar::new(crate::i18n::tr("Main menu").to_owned(), titles)
-            .id_salt("in-window-menu-bar")
-            .keyboard(keys)
-            .enabled(!measuring(ui))
-            .show_at(ui, room)
+        use craft::ui::contract::ShowContainer as _;
+        let bar = MenuBar::new(crate::i18n::tr("Main menu").to_owned(), titles).id_salt("in-window-menu-bar").keyboard(keys).enabled(!measuring(ui));
+        match navy_menu_scope(ui.ctx()) {
+            // Classic: the bar sits on the navy title bar, so its titles take white ink
+            Some(scope) => {
+                let mut bar = Some(bar);
+                let out = craft::ui::layout_components::Stack::new()
+                    .id_salt("navy-menu-bar")
+                    .pad(craft::ui::contract::Pad::None)
+                    .theme(scope)
+                    .show_at_taking_room(ui, room, |ui, _| bar.take().map(|bar| bar.show_at(ui, room)));
+                out.inner.flatten()
+            }
+            None => Some(bar.show_at(ui, room)),
+        }
     });
+    let Some(shown) = shown else { return 0.0 };
     // the titles' own width is what the bar takes of the row
     let used = shown.titles.width().max(0.0);
     ui.allocate_exact_size(egui::vec2(used, height), egui::Sense::hover());
