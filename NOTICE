@@ -42,6 +42,14 @@ the facebook/sam3 checkpoint only when they choose to (in the app, or by hand), 
 License (https://github.com/facebookresearch/sam3/blob/main/LICENSE), a separate, non-OSI
 licence. See docs/ai-masks.md.
 
+crates/segment/src/tags (Suggest Tags) is a Rust implementation of the CLIP architecture as laid out in
+the CLIPModel of Hugging Face Transformers (https://github.com/huggingface/transformers,
+src/transformers/models/clip), Copyright The HuggingFace Team and OpenAI, licensed under the
+Apache License 2.0. It was modified by the LightCraft contributors (2026): rewritten in Rust on
+candle. The CLIP ViT-B/32 weights (openai/clip-vit-base-patch32) are not part of LightCraft and are
+never distributed with it. A user downloads them only when they choose to, under the MIT License
+of OpenAI's CLIP (https://github.com/openai/CLIP/blob/main/LICENSE). See docs/personal/visual-tags.md.
+
 AI denoise weights are not part of LightCraft and are never distributed with it.
 The default build offers user-supplied models only. The optional rawnind-model
 feature offers a separately downloaded RawNIND UtNet2 Bayer checkpoint under

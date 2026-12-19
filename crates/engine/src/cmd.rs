@@ -40,6 +40,7 @@ mod merge;
 pub mod metadata;
 pub mod missing;
 pub mod negative;
+pub mod visual_tags;
 pub(crate) use negative::{choice_needs_measuring, converts_alike, remeasure_for_choice};
 mod organize;
 mod prefs;
@@ -207,6 +208,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(map::specs());
         v.extend(metadata::specs());
         v.extend(licensing::specs());
+        v.extend(visual_tags::specs());
         v.extend(geocode::specs());
         v.extend(filters::specs());
         v.extend(denoise::specs());
