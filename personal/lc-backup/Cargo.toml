@@ -1,0 +1,30 @@
+[package]
+name = "lc-backup"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Personal tool: back up originals, XMP sidecars and catalog backups to a Backblaze B2 bucket (S3 API)"
+publish = false
+
+# Its own workspace, so it stays outside the main LightCraft workspace.
+[workspace]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+hmac = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = "3"
+
+# The macOS keychain. Other systems have no key store here, so `set-key` and `run` refuse to start.
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[lints.rust]
+unsafe_code = "forbid"
