@@ -228,6 +228,8 @@ pub enum Dialog {
     },
     /// Photo ▸ Suggest Tags: the keywords the local model offers for the selected photos (its state is `Caches::suggest_tags`).
     SuggestTags,
+    /// Photo ▸ Match Look to Hero: the before and after of the last match (its state is `Session::look_match`).
+    MatchLook,
     SystemInfo {
         rows: Vec<(String, String)>,
     },

@@ -48,6 +48,7 @@ mod licensing;
 mod lightroom_folder;
 mod lightroom_history;
 mod location;
+mod look_match;
 mod look_profiles;
 mod map;
 mod mask_effects;

@@ -264,6 +264,7 @@ fn dialog_width(dlg: &Dialog) -> f32 {
         Dialog::Print => 1100.0,
         Dialog::FaceModel { .. } => 460.0,
         Dialog::SuggestTags => 520.0,
+        Dialog::MatchLook => 600.0,
         Dialog::LightroomCatalog { .. } => 440.0,
         Dialog::LightroomDestination { .. } => 480.0,
         Dialog::Welcome { .. } => 460.0,
@@ -860,6 +861,7 @@ fn dialog_title(app: &LightcraftApp, dlg: &Dialog) -> String {
         Dialog::FaceModel { info, .. } if info["download"].is_string() => "Download Face Model",
         Dialog::FaceModel { .. } => "Add Face Model",
         Dialog::SuggestTags => "Suggest Tags",
+        Dialog::MatchLook => "Match Look to Hero",
         Dialog::WhatsNew => "What's New",
         Dialog::Welcome { .. } => WELCOME_TITLE,
         Dialog::Cull { .. } => "Assisted Culling",
@@ -1031,6 +1033,7 @@ fn fixed_ok_label(app: &LightcraftApp, dlg: &Dialog, informational: bool) -> &'s
         | Dialog::ViewOptions
         | Dialog::MergeResult { .. }
         | Dialog::LightroomResult { .. }
+        | Dialog::MatchLook
         | Dialog::DenoiseModel { .. }
         | Dialog::FaceModel { .. } => "Close",
     }
@@ -2396,6 +2399,7 @@ fn dialog_content(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, body_m
         Dialog::WhatsNew => whats_new_body(ui, t, dlg),
         Dialog::Welcome { page } => welcome_body(app, ui, t, page, close),
         Dialog::SuggestTags => crate::suggest_tags::body(app, ui, t),
+        Dialog::MatchLook => crate::match_look::body(app, ui, t),
         Dialog::DenoiseModel { info, accepted } => crate::panels::denoise::model_dialog(app, ui, t, info, accepted),
         Dialog::FaceModel { info, accepted, .. } => crate::panels::faces::model_dialog(app, ui, t, info, accepted),
         Dialog::LightroomResult { .. } => lightroom_result_body(ui, dlg),

@@ -62,6 +62,7 @@ pub mod lightroom_job;
 mod lightroom_sqlite;
 pub mod locations;
 pub mod logging;
+pub mod look_match;
 pub mod look_profiles;
 pub mod map;
 pub mod media;
@@ -514,6 +515,8 @@ pub struct Session {
     pub place_names: cmd::geocode::PlaceNames,
     /// Tag suggestions from what is in a photo: the settings, the model and the picture vectors (`visualTags.*`).
     pub visual_tags: visual_tags::VisualTags,
+    /// The last Match Look to Hero (the review grid and the per-photo undo read it).
+    pub look_match: look_match::LookMatch,
     /// The user's own list of models to download (`catalog.json` in the models folder), as last read.
     pub(crate) face_catalog: lightcraft_faces::catalog::Catalog,
     /// The loaded recognition model and the face embeddings made with it.
@@ -776,6 +779,7 @@ impl Session {
             lens_auto_download: false,
             place_names: Default::default(),
             visual_tags: Default::default(),
+            look_match: Default::default(),
             face_catalog: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             faces: Default::default(),

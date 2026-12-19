@@ -991,6 +991,7 @@ fn ui_commands_3(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, p: &Val
         }
         "view.viewOptions" => view_view_options_command(app, p),
         "photo.suggestTags" => crate::suggest_tags::open(app),
+        "dialog.matchLook" => crate::match_look::open(app),
         "view.chooseLayoutImage" => {
             let path = match p.get("path").and_then(Value::as_str) {
                 Some(path) => path.trim().to_string(),
