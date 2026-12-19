@@ -181,7 +181,7 @@ mod tests {
             let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
             t * t * (3.0 - 2.0 * t)
         };
-        let MaskShape::LuminanceRange { lo, hi, lo_feather, hi_feather } = *shape else { panic!("not a band") };
+        let MaskShape::LuminanceRange { lo, hi, lo_feather, hi_feather } = *shape else { return f32::NAN };
         let (lo, hi, lf, hf) = (lo as f32, hi as f32, (lo_feather as f32).max(1e-3), (hi_feather as f32).max(1e-3));
         smooth(lo - lf, lo, y) * (1.0 - smooth(hi, hi + hf, y))
     }
@@ -273,7 +273,10 @@ mod tests {
         assert_eq!(Band::new(0, 0).count, MIN_BANDS);
         assert_eq!(clamp_amount(f64::NAN), 0.0);
         assert_eq!(clamp_amount(99.0), MAX_AMOUNT_EV);
-        let MaskShape::LuminanceRange { lo_feather, .. } = Band::new(7, 3).shape(f64::NAN) else { panic!() };
+        let lo_feather = match Band::new(7, 3).shape(f64::NAN) {
+            MaskShape::LuminanceRange { lo_feather, .. } => lo_feather,
+            _ => 0.0,
+        };
         assert!(lo_feather > 0.0);
     }
 }
