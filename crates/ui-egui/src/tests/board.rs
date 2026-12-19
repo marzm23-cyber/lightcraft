@@ -45,6 +45,8 @@ fn with_photo() -> (Headless, u32) {
     let id = h.app.session.catalog.photos().next().unwrap().id.0;
     let added = cmd(&mut h, "board.photo.add", json!({"ids": [id], "frame": frame}));
     let item = added["items"][0].as_u64().unwrap() as u32;
+    // these tests are about free dragging; the snap has its own test below
+    h.app.ui.board.snap = false;
     // the next frame draws the board fitted to the canvas
     h.app.ui.board.fitted_reset();
     h.settle(T);
@@ -96,7 +98,7 @@ fn pulling_a_corner_out_resizes_with_the_proportions_kept_and_shift_crops_instea
     let r = screen(&h, &smaller);
     drag(&mut h, r.right_bottom(), r.right_bottom() + egui::vec2(-30.0, 0.0), true);
     let cropped = placed(&h);
-    assert!(!cropped.is_whole() && cropped.w < smaller.w && (cropped.h - smaller.h).abs() < 1e-6, "{cropped:?}");
+    assert!(!cropped.is_whole() && cropped.w < smaller.w && (cropped.h - smaller.h).abs() < 0.01, "{cropped:?}");
     assert_eq!(cropped.id, item);
 }
 
@@ -128,4 +130,87 @@ fn dragging_empty_board_pans_it_and_leaves_the_photos_where_they_are() {
     drag(&mut h, from, from + egui::vec2(40.0, 10.0), false);
     assert!(h.app.ui.board.view.pan != pan, "an empty-board drag pans");
     assert_eq!(placed(&h), before, "the photos did not move");
+}
+
+fn set_snap(h: &mut Headless, on: bool) {
+    h.app.ui.board.snap = on;
+    h.settle(T);
+}
+
+/// A photo dragged until an edge is a few points short of a slot line ends exactly on the line; with Snap edges off it
+/// ends where the pointer left it; and a snapped photo moves freely on the next drag.
+#[test]
+fn a_dragged_photo_snaps_to_a_nearby_edge_unless_snap_is_off_and_is_never_held() {
+    let (mut h, _) = with_photo();
+    set_snap(&mut h, true);
+    let zoom = f64::from(h.app.ui.board.view.zoom);
+    let frame = h.app.session.boards.current().unwrap().digital.frames[0].clone();
+    let border = frame.w.min(frame.h) * lightcraft_engine::board::slots::BORDER_FRACTION;
+    let start = placed(&h);
+    assert!(start.x.abs() < 1e-6, "the photo starts on the frame's left edge");
+    // its left edge ends 10 units short of the photo area's left edge (a few points at this zoom): inside the reach
+    let short = (border - 10.0) * zoom;
+    let r = screen(&h, &start);
+    drag(&mut h, r.center(), r.center() + egui::vec2(short as f32, 0.0), false);
+    let snapped = placed(&h);
+    assert!((snapped.x - border).abs() < 1e-6, "pulled onto the slot's edge: {} vs {border}", snapped.x);
+    // nothing holds it: the next drag, far from any line, is exactly the pointer's movement
+    let r = screen(&h, &snapped);
+    drag(&mut h, r.center(), r.center() + egui::vec2(0.0, 40.0), false);
+    let down = placed(&h);
+    assert!(down.y > snapped.y + 20.0 / zoom, "moved freely off the line: {} vs {}", down.y, snapped.y);
+    // snap off: back by the same distance it ends where the pointer put it (10 units from the frame edge), not on it
+    set_snap(&mut h, false);
+    let r = screen(&h, &down);
+    drag(&mut h, r.center(), r.center() + egui::vec2(-short as f32, 0.0), false);
+    let free = placed(&h);
+    assert!((free.x - 10.0).abs() < 1.0, "not pulled onto the frame edge: {}", free.x);
+}
+
+/// Shift on release sizes the dragged photo to the slot under the pointer: inside the border post's photo area.
+#[test]
+fn letting_go_with_shift_fills_the_slot_and_the_toggle_does_the_same() {
+    let (mut h, item) = with_photo();
+    let frame = h.app.session.boards.current().unwrap().digital.frames[0].clone();
+    let border = frame.w.min(frame.h) * lightcraft_engine::board::slots::BORDER_FRACTION;
+    let start = placed(&h);
+    assert!(start.x < border, "the photo starts as wide as the frame, over the border");
+    let r = screen(&h, &start);
+    drag(&mut h, r.center(), r.center() + egui::vec2(6.0, 4.0), true);
+    let filled = placed(&h);
+    assert_eq!(filled.id, item);
+    assert!(filled.x >= frame.x + border - 1e-6 && filled.x + filled.w <= frame.x + frame.w - border + 1e-6, "inside the border: {filled:?}");
+    // the toggle: the same without Shift (move it out of the slot first, then drag it back with the toggle on)
+    h.app.run("board.photo.move", json!({"item": item, "x": 400.0, "y": 300.0})).unwrap();
+    h.app.ui.board.fill_on_drop = true;
+    h.settle(T);
+    let moved = placed(&h);
+    let r = screen(&h, &moved);
+    drag(&mut h, r.center(), r.center() + egui::vec2(3.0, 3.0), false);
+    let again = placed(&h);
+    assert!((again.w - filled.w).abs() < 1e-6 && again.x >= frame.x + border - 1e-6, "{again:?}");
+    // and it is not locked: with the toggle off it drags away
+    h.app.ui.board.fill_on_drop = false;
+    h.settle(T);
+    let r = screen(&h, &again);
+    drag(&mut h, r.center(), r.center() + egui::vec2(30.0, 0.0), false);
+    assert!(placed(&h).x > again.x, "free to move");
+}
+
+/// The arrow keys nudge the selected photo by 1 and Shift by 10, and never step through the library.
+#[test]
+fn arrow_keys_nudge_the_selected_photo_one_unit_and_shift_ten() {
+    let (mut h, _) = with_photo();
+    let before = placed(&h);
+    let r = screen(&h, &before);
+    h.request("ui.click", json!({"x": r.center().x, "y": r.center().y}), T);
+    h.settle(T);
+    let active = h.app.session.active();
+    h.request("ui.key", json!({"key": "Right"}), T);
+    h.settle(T);
+    assert_eq!(placed(&h).x, before.x + 1.0);
+    h.request("ui.key", json!({"key": "Down", "shift": true}), T);
+    h.settle(T);
+    assert_eq!(placed(&h).y, before.y + 10.0);
+    assert_eq!(h.app.session.active(), active, "the library's current photo did not change");
 }

@@ -9,6 +9,11 @@
 //!   the toolbar has zoom buttons and Fit All.
 //! * Photos: drag them from the strip below onto a frame or the open board. Drag a photo to move it, a corner to
 //!   resize it (proportions locked), a corner with Shift held to crop it.
+//! * Slots and snap (B2): while a photo is dragged or resized its edges and centre are pulled onto slot edges, frame
+//!   edges and other photos within [`SNAP_REACH`] screen points (Alt turns it off for that drag, the toolbar's Snap
+//!   edges toggle for good). Shift on release, or the Fill slot on drop toggle, sizes the photo to the slot under the
+//!   pointer; a photo already there swaps out. The inspector (a small panel at the canvas's top right) has X, Y, Width and
+//!   Height, a button per slot, and the arrow keys nudge the photo by 1 unit, Shift by 10. Nothing ever locks.
 //! * Delete or Backspace removes the selected photo (or frame); Escape lets go of the selection; Cmd/Ctrl+Z and
 //!   Shift+Cmd/Ctrl+Z undo and redo board changes.
 
@@ -18,6 +23,8 @@ use craft::ui::contract::{Bind, Props as _, Show as _};
 use craft::ui::text::NumberField;
 use egui::{Align2, Color32, CursorIcon, Key, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use lightcraft_catalog::PhotoId;
+use lightcraft_engine::board::slots::{self, slot_near};
+use lightcraft_engine::board::snap::{self, Lines};
 use lightcraft_engine::board::{Board, Frame, Layer, Placed, Preset, Track};
 use serde_json::{Value, json};
 
@@ -26,6 +33,7 @@ use crate::theme::Tokens;
 use crate::widgets::{register, text_button};
 
 pub(crate) mod geometry;
+mod inspector;
 pub mod list;
 
 use geometry::{Corner, View};
@@ -33,6 +41,8 @@ use geometry::{Corner, View};
 /// A corner handle's side, points, and how far from its centre a press still grabs it.
 const HANDLE: f32 = 9.0;
 const HANDLE_REACH: f32 = 9.0;
+/// How close, in screen points, an edge or centre has to come to a line for the snap to pull it onto it.
+pub const SNAP_REACH: f32 = 8.0;
 /// The toolbar's two rows.
 const ROW_H: f32 = 30.0;
 const TOOLBAR_H: f32 = ROW_H * 2.0 + 10.0;
@@ -56,6 +66,10 @@ enum Gesture {
         corner: Option<Corner>,
         press: (f64, f64),
         now: Placed,
+        /// The vertical and horizontal lines the photo is snapped to, drawn as guides.
+        guides: Guides,
+        /// The frame and slot the photo would fill if let go now.
+        fill: Option<(u32, String)>,
     },
     /// A frame moving with the photos on it.
     Frame {
@@ -64,6 +78,9 @@ enum Gesture {
         to: (f64, f64),
     },
 }
+
+/// The vertical and horizontal lines a drag is snapped to, board units.
+type Guides = (Option<f64>, Option<f64>);
 
 /// What the Board view remembers between frames (not saved).
 #[derive(Clone, Debug)]
@@ -75,6 +92,9 @@ pub struct BoardUi {
     gesture: Option<Gesture>,
     /// The name being typed for the open board.
     pub renaming: Option<String>,
+    /// Snap edges (toolbar toggle, on by default) and Fill slot on drop (off by default). Not saved.
+    pub snap: bool,
+    pub fill_on_drop: bool,
     /// Slides of the next IG carousel.
     slides: u32,
     /// Size of the next free-size frame: pixels (digital) and inches (print).
@@ -90,10 +110,20 @@ impl Default for BoardUi {
             pick: Pick::Nothing,
             gesture: None,
             renaming: None,
+            snap: true,
+            fill_on_drop: false,
             slides: 3,
             size_px: (1080.0, 1080.0),
             size_in: (8.0, 10.0),
         }
+    }
+}
+
+#[cfg(test)]
+impl BoardUi {
+    /// The next frame shows the board whole again (for the tests, which the unused-code lint no longer sees).
+    pub(crate) fn fitted_reset(&mut self) {
+        self.fitted = None;
     }
 }
 
@@ -225,7 +255,7 @@ fn step_buttons(ui: &mut Ui, id: &str, n: &mut u32, range: RangeInclusive<u32>) 
 fn number(ui: &mut Ui, id: &str, label: &str, value: f64, range: RangeInclusive<f64>, step: f64, unit: &str) -> Option<f64> {
     let mut typed = Some(value);
     let (rect, _) = ui.allocate_exact_size(vec2(86.0, 24.0), Sense::hover());
-    let decimals = usize::from(step < 1.0);
+    let decimals = if step < 0.1 { 2 } else { usize::from(step < 1.0) };
     let shown = NumberField::new(crate::i18n::tr(label).to_owned(), Bind::bound(&mut typed))
         .id_salt(("board-number", id))
         .range(range)
@@ -326,6 +356,16 @@ fn history_and_view_buttons(app: &mut LightcraftApp, ui: &mut Ui, _board: &Board
     if text_button(ui, "boardFit", "Fit All", false).clicked() {
         app.ui.board.fitted = None;
     }
+    ui.add_space(8.0);
+    // two toggles for this session: the pull onto edges (Alt overrides it for one drag) and fill-on-drop
+    let snap = app.ui.board.snap;
+    if text_button(ui, "boardSnap", "Snap edges", snap).clicked() {
+        app.ui.board.snap = !snap;
+    }
+    let fill = app.ui.board.fill_on_drop;
+    if text_button(ui, "boardFillOnDrop", "Fill slot on drop", fill).clicked() {
+        app.ui.board.fill_on_drop = !fill;
+    }
 }
 
 // ------------------------------------------------------------------------------ canvas
@@ -394,6 +434,7 @@ fn canvas_ui(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect) {
     cursor(app, ui, &resp, canvas, &layer, shift, space);
     paint(app, ui, canvas, &layer, board.track);
     drop_target(app, ui, canvas, &layer);
+    inspector::show(app, ui, canvas, &layer, board.track);
     keys(app, ui);
     if layer.frames.is_empty() && layer.photos.is_empty() {
         let hint = if board.track == Track::Digital {
@@ -446,8 +487,22 @@ fn gestures(app: &mut LightcraftApp, ui: &Ui, resp: &egui::Response, canvas: Rec
         Some(Gesture::Photo { start, corner, press, .. }) if resp.dragged() => {
             if let Some(at) = now {
                 let to = view.to_board(canvas, at);
-                let next = preview_photo(&start, corner, press, to, shift).unwrap_or_else(|| start.clone());
-                app.ui.board.gesture = Some(Gesture::Photo { start, corner, press, now: next });
+                // Alt turns the snap off for this drag
+                let alt = ui.input(|i| i.modifiers.alt);
+                let lines = (app.ui.board.snap && !alt).then(|| snap::lines(layer, Some(start.id)));
+                let snapping = lines.as_ref().map(|lines| Snapping { lines, reach: f64::from(SNAP_REACH / view.zoom) });
+                let (mut next, mut guides) =
+                    preview_photo(&start, corner, press, to, shift, snapping).unwrap_or_else(|| (start.clone(), (None, None)));
+                // Shift, or the toggle, on a move: the photo is shown sized to the slot it would fill
+                let fill = (corner.is_none() && (shift || app.ui.board.fill_on_drop)).then(|| slot_under(layer, to)).flatten();
+                if let Some((frame, slot)) = &fill
+                    && let Some(s) = layer.frame(*frame).and_then(|f| slots::slots(f).into_iter().find(|s| s.id == *slot))
+                {
+                    let (x, y, w, h) = s.fit(start.box_ratio());
+                    next = Placed { x, y, w, h, ..start.clone() };
+                    guides = (None, None);
+                }
+                app.ui.board.gesture = Some(Gesture::Photo { start, corner, press, now: next, guides, fill });
             }
         }
         Some(Gesture::Frame { start, press, .. }) if resp.dragged() => {
@@ -476,10 +531,17 @@ fn gestures(app: &mut LightcraftApp, ui: &Ui, resp: &egui::Response, canvas: Rec
 fn begin(app: &mut LightcraftApp, layer: &Layer, view: &View, canvas: Rect, at: Pos2) -> Option<Gesture> {
     let press = view.to_board(canvas, at);
     match hit(layer, view, canvas, app.ui.board.pick, at) {
-        Hit::Handle(id, corner) => layer.photo(id).map(|p| Gesture::Photo { start: p.clone(), corner: Some(corner), press, now: p.clone() }),
+        Hit::Handle(id, corner) => layer.photo(id).map(|p| Gesture::Photo {
+            start: p.clone(),
+            corner: Some(corner),
+            press,
+            now: p.clone(),
+            guides: (None, None),
+            fill: None,
+        }),
         Hit::Photo(id) => {
             app.ui.board.pick = Pick::Photo(id);
-            layer.photo(id).map(|p| Gesture::Photo { start: p.clone(), corner: None, press, now: p.clone() })
+            layer.photo(id).map(|p| Gesture::Photo { start: p.clone(), corner: None, press, now: p.clone(), guides: (None, None), fill: None })
         }
         Hit::Frame(id) => {
             app.ui.board.pick = Pick::Frame(id);
@@ -489,23 +551,63 @@ fn begin(app: &mut LightcraftApp, layer: &Layer, view: &View, canvas: Rect, at: 
     }
 }
 
-/// What a drag of a photo makes of it, by the engine's own functions on a copy.
-fn preview_photo(start: &Placed, corner: Option<Corner>, press: (f64, f64), to: (f64, f64), shift: bool) -> Option<Placed> {
+/// The lines a drag snaps to and how far (board units) they reach.
+struct Snapping<'a> {
+    lines: &'a Lines,
+    reach: f64,
+}
+
+/// The frame under a board point and the slot of it the point means.
+fn slot_under(layer: &Layer, at: (f64, f64)) -> Option<(u32, String)> {
+    let frame = layer.frame_at(at.0, at.1)?;
+    let slot = slot_near(layer.frame(frame)?, at.0, at.1)?;
+    Some((frame, slot.id))
+}
+
+/// What a drag of a photo makes of it, by the engine's own functions on a copy, and the lines it is snapped to. With
+/// `snapping`, a move is pulled by its edges and centre, a resize by the corner being dragged, a crop by the pointer.
+fn preview_photo(
+    start: &Placed,
+    corner: Option<Corner>,
+    press: (f64, f64),
+    to: (f64, f64),
+    shift: bool,
+    snapping: Option<Snapping>,
+) -> Option<(Placed, Guides)> {
     let mut one = Layer { frames: Vec::new(), photos: vec![start.clone()], next_id: start.id };
     let rect = (start.x, start.y, start.w, start.h);
+    let mut guides: Guides = (None, None);
     let made = match corner {
         None => {
-            let (x, y) = geometry::moved_by((start.x, start.y), press, to);
+            let (mut x, mut y) = geometry::moved_by((start.x, start.y), press, to);
+            if let Some(s) = &snapping {
+                let pull = snap::snap_move(s.lines, (x, y, start.w, start.h), s.reach);
+                (x, y, guides) = (x + pull.dx, y + pull.dy, (pull.x_line, pull.y_line));
+            }
             one.move_photo(start.id, x, y)
         }
         Some(c) if shift => {
+            let mut to = to;
+            if let Some(s) = &snapping {
+                let (p, gx, gy) = snap::snap_point(s.lines, to, s.reach);
+                (to, guides) = (p, (gx, gy));
+            }
             let (x, y, w, h) = geometry::free_box(rect, c, to);
             one.crop_photo(start.id, x, y, w, h)
         }
-        Some(c) => one.resize_photo(start.id, geometry::locked_width(rect, c, to, start.box_ratio()), c.opposite().anchor()),
+        Some(c) => {
+            let mut w = geometry::locked_width(rect, c, to, start.box_ratio());
+            if let Some(s) = &snapping
+                && let Some((snapped, gx, gy)) =
+                    snap::snap_resize(s.lines, geometry::fixed_point(rect, c), geometry::signs(c), start.box_ratio(), w, s.reach)
+            {
+                (w, guides) = (snapped, (gx, gy));
+            }
+            one.resize_photo(start.id, w, c.opposite().anchor())
+        }
     };
     made.ok()?;
-    one.photos.pop()
+    Some((one.photos.pop()?, guides))
 }
 
 /// The drag ended: one command for what it made.
@@ -513,6 +615,10 @@ fn finish(app: &mut LightcraftApp, ctx: &egui::Context) {
     let Some(gesture) = app.ui.board.gesture.take() else { return };
     match gesture {
         Gesture::Pan => {}
+        Gesture::Photo { start, corner: None, fill: Some((frame, slot)), .. } => {
+            // let go over a slot with Shift (or the toggle) on: sized to it, and a photo there swaps out
+            run(app, ctx, "board.photo.fill", json!({"item": start.id, "frame": frame, "slot": slot}));
+        }
         Gesture::Photo { start, corner, now, .. } => {
             if now == start {
                 return;
@@ -580,6 +686,41 @@ fn keys(app: &mut LightcraftApp, ui: &Ui) {
     }
 }
 
+/// The arrow keys in the Board view with a photo selected: nudge it 1 board unit (a pixel, or a hundredth of an inch),
+/// Shift 10. Whether the keys were used (then they do not reach the library's photo navigation).
+pub(crate) fn arrow_nudge(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
+    use egui::{Event, Modifiers};
+    if app.ui.view != crate::state::ViewMode::Board || app.ui.fullscreen || app.ui.board.gesture.is_some() {
+        return false;
+    }
+    let Pick::Photo(item) = app.ui.board.pick else { return false };
+    let plain = |m: &Modifiers| !(m.alt || m.ctrl || m.command || m.mac_cmd);
+    let step = |key: &Key| match key {
+        Key::ArrowLeft => Some((-1.0, 0.0)),
+        Key::ArrowRight => Some((1.0, 0.0)),
+        Key::ArrowUp => Some((0.0, -1.0)),
+        Key::ArrowDown => Some((0.0, 1.0)),
+        _ => None,
+    };
+    let (mut dx, mut dy, mut used) = (0.0, 0.0, false);
+    ctx.input_mut(|i| {
+        i.events.retain(|e| match e {
+            Event::Key { key, pressed, modifiers, .. } if plain(modifiers) && step(key).is_some() => {
+                if let (true, Some((x, y))) = (*pressed, step(key)) {
+                    let k = if modifiers.shift { 10.0 } else { 1.0 };
+                    (dx, dy, used) = (dx + x * k, dy + y * k, true);
+                }
+                false
+            }
+            _ => true,
+        });
+    });
+    if used && let Some(p) = app.session.boards.current().and_then(|b| b.active().photo(item).cloned()) {
+        run(app, ctx, "board.photo.move", json!({"item": item, "x": p.x + dx, "y": p.y + dy}));
+    }
+    used
+}
+
 /// Delete or Backspace in the Board view: takes the selected photo or frame off the board. Whether the key was used.
 pub(crate) fn delete_key(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
     if app.ui.view != crate::state::ViewMode::Board || app.ui.fullscreen {
@@ -595,14 +736,31 @@ fn drop_target(app: &mut LightcraftApp, ui: &Ui, canvas: Rect, layer: &Layer) {
     let (at, released) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_released()));
     let Some(at) = at.filter(|p| canvas.contains(*p)) else { return };
     let (x, y) = app.ui.board.view.to_board(canvas, at);
-    let hint = match layer.frame_at(x, y).and_then(|f| layer.frame(f)) {
-        Some(f) => crate::i18n::tr_format!("Add to {name}", name = f.name),
-        None => crate::i18n::tr("Add to board").to_string(),
+    // Shift on the drop, or the toolbar toggle, sizes the photo to the slot under the pointer
+    let fill_wanted = app.ui.board.fill_on_drop || ui.input(|i| i.modifiers.shift);
+    let fill = fill_wanted.then(|| slot_under(layer, (x, y))).flatten();
+    let slot_label = fill.as_ref().and_then(|(f, s)| slots::slots(layer.frame(*f)?).into_iter().find(|n| n.id == *s)).map(|s| s.label);
+    let hint = match (layer.frame_at(x, y).and_then(|f| layer.frame(f)), slot_label) {
+        (Some(f), Some(slot)) => crate::i18n::tr_format!("Fill {slot} of {name}", slot = slot, name = f.name),
+        (Some(f), None) => crate::i18n::tr_format!("Add to {name}", name = f.name),
+        (None, _) => crate::i18n::tr("Add to board").to_string(),
     };
     crate::panels::grid::drag_hint(ui.ctx(), hint);
+    inspector::paint_slots(
+        &ui.painter_at(canvas),
+        &Tokens::get(ui.ctx()),
+        &app.ui.board.view,
+        canvas,
+        layer,
+        fill.as_ref().map(|(f, s)| (*f, s.as_str())),
+    );
     if released {
         app.ui.dragging_photos = None;
-        if let Some(v) = run(app, ui.ctx(), "board.photo.add", json!({"ids": ids, "x": x, "y": y}))
+        let mut params = json!({"ids": ids, "x": x, "y": y});
+        if fill.is_some() {
+            params["fill"] = json!(true);
+        }
+        if let Some(v) = run(app, ui.ctx(), "board.photo.add", params)
             && let Some(first) = v["items"][0].as_u64().and_then(|n| u32::try_from(n).ok())
         {
             app.ui.board.pick = Pick::Photo(first);
@@ -656,6 +814,13 @@ fn paint(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, trac
     if let Some(Gesture::Photo { corner: Some(c), now, .. }) = &gesture {
         let r = view.rect(canvas, (now.x, now.y, now.w, now.h));
         painter.circle_filled(c.of(r), 4.0, t.accent);
+    }
+    // slot outlines while a photo is being moved, the one it would fill marked; the lines it is snapped to
+    if let Some(Gesture::Photo { corner: None, fill, .. }) = &gesture {
+        inspector::paint_slots(&painter, &t, &view, canvas, layer, fill.as_ref().map(|(f, s)| (*f, s.as_str())));
+    }
+    if let Some(Gesture::Photo { guides, .. }) = &gesture {
+        inspector::paint_guides(&painter, &t, &view, canvas, *guides);
     }
 }
 

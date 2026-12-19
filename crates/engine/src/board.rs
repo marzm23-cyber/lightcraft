@@ -19,9 +19,15 @@
 //! **Undo.** Every board change is an undo step on the board list's own stack ([`Boards::undo`]); the catalog's undo
 //! (`edit.undo`) does not see them, and `board.undo` / `board.redo` are the commands.
 //!
+//! **Slots and snap (B2).** [`slots`] names rectangles on each frame a photo can be sized to (`board.photo.fill`);
+//! [`snap`] holds the maths that pulls a dragged photo onto nearby edges and centres. Neither locks anything.
+//!
 //! Commands: `board.*` (`cmd/board.rs`).
 
 use serde::{Deserialize, Serialize};
+
+pub mod slots;
+pub mod snap;
 
 /// The file next to the catalog that holds the boards.
 pub const FILE: &str = "boards.json";

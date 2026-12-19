@@ -11,10 +11,12 @@
 //!   `board.delete {board?}`, `board.track {track}`
 //! * `board.frame.add|move|set|delete|duplicate`
 //! * `board.photo.add|move|resize|crop|resetCrop|stack|delete|duplicate`
+//! * `board.slots`, `board.photo.fill` (slots: named places on a frame a photo is sized to; B2)
 //! * `board.undo`, `board.redo`
 use serde_json::{Value, json};
 
 use super::{CommandSpec, always, bad, cmd};
+use crate::board::slots::{self, slot_near};
 use crate::board::{Anchor, Board, Landing, Order, Preset, Track};
 use crate::{Result, Session};
 
@@ -277,7 +279,13 @@ fn photo_add(s: &mut Session, p: &Value) -> Result<Value> {
     let (x, y) =
         at.or_else(|| layer.frame(named.unwrap_or(0)).or(layer.frames.first()).map(|f| (f.x + f.w / 2.0, f.y + f.h / 2.0))).unwrap_or((0.0, 0.0));
     let frame = named.or_else(|| at.and_then(|(ax, ay)| layer.frame_at(ax, ay)));
-    let added = s
+    // `slot` names the slot to fill; `fill: true` fills the one the drop means (the frame's slot nearest x, y)
+    let slot = opt_str(p, "slot", ID)?.map(str::to_string);
+    let fill = slot.is_some() || flag(p, "fill", false, ID)?;
+    if slot.is_some() && frame.is_none() {
+        return Err(bad(ID, "`slot` needs a `frame` (or x, y over one)"));
+    }
+    let (added, filled) = s
         .boards
         .edit(id, |b| {
             let l = b.layer_mut(track);
@@ -286,11 +294,59 @@ fn photo_add(s: &mut Session, p: &Value) -> Result<Value> {
                 let step = 40.0 * n as f64;
                 added.push(l.add_photo(track, Landing { photo: *photo, aspect: *aspect, x: x + step, y: y + step, frame })?);
             }
-            Ok(added)
+            // only the first photo of a drop fills the slot: the rest would swap it out again
+            let mut filled = None;
+            if let (true, Some(fid), Some(first)) = (fill, frame, added.first().copied()) {
+                let name = match &slot {
+                    Some(name) => name.clone(),
+                    None => {
+                        let f = l.frame(fid).ok_or_else(|| format!("no frame {fid} on this track"))?;
+                        slot_near(f, x, y).map(|s| s.id).ok_or("that frame has no slots")?
+                    }
+                };
+                filled = Some(l.fill_slot(first, fid, &name, false)?);
+            }
+            Ok((added, filled))
         })
         .map_err(|e| bad(ID, e))?;
     saved(s)?;
-    state(s, id, json!({"items": added, "skipped": skipped}))
+    state(s, id, json!({"items": added, "skipped": skipped, "filled": filled.map(|f| json!({"slot": f.slot, "swapped": f.swapped}))}))
+}
+
+/// The slots of a frame, in board units.
+fn slots_of(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "board.slots";
+    let id = board_id(s, p, ID)?;
+    let track = track_of(s, id);
+    let frame = uint(p, "frame", ID)?;
+    let board = s.boards.get(id).ok_or_else(|| bad(ID, format!("no board {id}")))?;
+    let f = board.layer(track).frame(frame).ok_or_else(|| bad(ID, format!("no frame {frame} on this track")))?;
+    let all: Vec<Value> =
+        slots::slots(f).into_iter().map(|s| json!({"id": s.id, "label": s.label, "x": s.x, "y": s.y, "w": s.w, "h": s.h})).collect();
+    Ok(json!({"frame": frame, "slots": all, "unit": track.unit_name(), "unitsPerUnit": track.units()}))
+}
+
+/// Sizes a placed photo to a slot of a frame; a photo already there swaps out.
+fn photo_fill(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "board.photo.fill";
+    let id = board_id(s, p, ID)?;
+    let track = track_of(s, id);
+    let item = uint(p, "item", ID)?;
+    let slot = opt_str(p, "slot", ID)?.ok_or_else(|| bad(ID, "missing `slot` (board.slots lists them)"))?.to_string();
+    let named = match p.get("frame") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(uint(p, "frame", ID)?),
+    };
+    let filled = s
+        .boards
+        .edit(id, |b| {
+            let l = b.layer_mut(track);
+            let frame = named.or_else(|| l.frame_of(item)).ok_or("the photo is not on a frame: give `frame`")?;
+            l.fill_slot(item, frame, &slot, true)
+        })
+        .map_err(|e| bad(ID, e))?;
+    saved(s)?;
+    state(s, id, json!({"filled": {"slot": filled.slot, "swapped": filled.swapped}}))
 }
 
 fn photo_move(s: &mut Session, p: &Value) -> Result<Value> {
@@ -418,8 +474,12 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(query "board.frame.delete", "Delete Board Frame", [], None, "{board?, frame, withPhotos?: false} → board.get + {photosRemoved}", always, frame_delete),
         cmd!(query "board.frame.duplicate", "Duplicate Board Frame", [], None, "{board?, frame} — the frame and its photos, to its right → board.get + {frame, items}", always, frame_duplicate),
         cmd!(query "board.photo.add", "Add Photos to Board", [], None,
-            "{board?, ids? (default selection), x?, y? (board units, where the drop is: the photo's centre), frame?} — on `frame`, or on the frame under x,y, or on open board; each photo is aspect-locked at the size it shows (cropped, straightened) → board.get + {items: placed ids, skipped}",
+            "{board?, ids? (default selection), x?, y? (board units, where the drop is: the photo's centre), frame?, fill?: false, slot?} — `fill` (or a named `slot`) fits the first photo into the frame's slot nearest the drop and swaps out any photo there; on `frame`, or on the frame under x,y, or on open board; each photo is aspect-locked at the size it shows (cropped, straightened) → board.get + {items: placed ids, skipped}",
             always, photo_add),
+        cmd!(read "board.slots", "Board Frame Slots", [], None, "{board?, frame} → {slots: [{id, label, x, y, w, h}] in board units, unit, unitsPerUnit}", always, slots_of),
+        cmd!(query "board.photo.fill", "Fill Board Slot", [], None,
+            "{board?, item, slot, frame? (default: the frame the photo is on)} — fits the photo inside the slot, centred; a photo already there swaps places with it → board.get + {filled: {slot, swapped}}",
+            always, photo_fill),
         cmd!(query "board.photo.move", "Move Board Photo", [], None, "{board?, item, x, y} — the top left, board units; never refused for what is under it → board.get", always, photo_move),
         cmd!(query "board.photo.resize", "Resize Board Photo", [], None, "{board?, item, width, anchor?: tl|tr|bl|br} — height follows (aspect locked); the anchor corner stays → board.get", always, photo_resize),
         cmd!(query "board.photo.crop", "Crop Board Photo", [], None,
