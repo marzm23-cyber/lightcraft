@@ -97,13 +97,6 @@ impl Default for BoardUi {
     }
 }
 
-impl BoardUi {
-    /// The next frame shows the board whole again.
-    pub(crate) fn fitted_reset(&mut self) {
-        self.fitted = None;
-    }
-}
-
 fn measuring(ui: &Ui) -> bool {
     ui.is_sizing_pass() || craft::ui::runtime::measure::active(ui.ctx())
 }
