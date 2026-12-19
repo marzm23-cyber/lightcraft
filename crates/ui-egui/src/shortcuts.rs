@@ -1193,6 +1193,10 @@ pub(crate) fn delete_key_deletes_permanently(app: &LightcraftApp) -> bool {
 /// takes it: otherwise Delete is the photo's, in the grids and the full-screen preview too.
 fn delete_key(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
     use crate::state::RightPanel as R;
+    // on the board, Delete takes the selected photo off the board, never out of the library
+    if crate::panels::board::delete_key(app, ctx) {
+        return true;
+    }
     if tool_takes_delete(app) {
         match tool_panel(app) {
             R::Masking => {

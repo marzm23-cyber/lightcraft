@@ -72,6 +72,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("view.survey", "Survey", Some("N"), "View"),
     ("view.people", "People", None, "View"),
     ("view.map", "Map", Some("Cmd+Alt+3"), "View"),
+    ("view.board", "Board", None, ""),
     ("view.toggleMapFilter", "Toggle Map Filter Bar", None, "View"),
     ("map.lockMarkers", "Lock Markers", None, "View"),
     ("photo.showInMap", "Show in Map", None, "Photo"),

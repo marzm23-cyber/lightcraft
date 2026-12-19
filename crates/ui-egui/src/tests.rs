@@ -7,6 +7,7 @@ mod appearance;
 mod auto_wb_toast;
 mod before_after;
 mod browse_active;
+mod board;
 mod bursts;
 mod button;
 mod canvas_keys;

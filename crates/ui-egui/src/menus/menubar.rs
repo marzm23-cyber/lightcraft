@@ -541,6 +541,7 @@ pub fn checked(app: &LightcraftApp, id: &str) -> Option<bool> {
         "view.survey" => Some(u.view == ViewMode::Survey),
         "view.people" => Some(u.view == ViewMode::People),
         "view.map" | "panel.map" => Some(u.view == ViewMode::Map),
+        "view.board" => Some(u.view == ViewMode::Board),
         "map.navigator" => Some(u.map.navigator_open),
         "map.filterBar" | "view.toggleMapFilter" => Some(u.map.show_filter_bar),
         "map.legend" => Some(u.map.legend_open),

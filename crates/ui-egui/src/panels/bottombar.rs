@@ -24,6 +24,7 @@ const VIEW_MODES: &[(&str, Icon, ViewMode, &str)] = &[
     ("survey", Icon::Survey, ViewMode::Survey, "Survey (N)"),
     ("people", Icon::Subject, ViewMode::People, "People"),
     ("map", Icon::MapPin, ViewMode::Map, "Map (Ctrl+Alt+3)"),
+    ("board", Icon::Photos, ViewMode::Board, "Board"),
 ];
 
 /// The bottom bar's zoom dropdown, up to the detail view's 1600 % ceiling (`state::MAX_ZOOM`).
@@ -313,8 +314,8 @@ fn right_side(app: &mut LightcraftApp, ui: &mut egui::Ui, full: Rect, compact_zo
     }
     if app.ui.view == ViewMode::Survey {
         // no zoom or thumbnail size in Survey
-    } else if app.ui.view == ViewMode::Map {
-        // the map has its own zoom; the grid's thumbnail size means nothing here, the filmstrip
+    } else if matches!(app.ui.view, ViewMode::Map | ViewMode::Board) {
+        // the map has its own zoom (and the board its own); the grid's thumbnail size means nothing here, the filmstrip
         // under the map (to drag photos onto it) does
         if icon_button(&mut child, "filmstrip", Icon::Filmstrip, vec2(30.0, 30.0), app.ui.filmstrip, true, "Filmstrip (/)").clicked() {
             let _ = app.run("view.filmstrip", json!({}));
