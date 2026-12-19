@@ -388,6 +388,11 @@ pub fn merge_into(p: &mut Photo, sc: &SidecarData, now: &str) -> bool {
         Some(DevelopPatch::Full(s)) => (**s).clone(),
         Some(DevelopPatch::Partial(v)) => {
             let mut v = v.clone();
+            // a foreign crop states its corners on the unturned photo and an angle that turns the other way: put it in the
+            // crop tool's frame, as a catalog's crop is (the photo's size is the upright one, which the crop is written on)
+            if p.width > 0 && p.height > 0 {
+                crate::lightroom_catalog::catalog_crop(&mut v, lightcraft_geom::Orientation::Normal, p.width as f64 / p.height as f64);
+            }
             if p.width > 0 && p.height > 0 {
                 crate::crs_masks::refit_radials(&mut v, crate::crs_masks::DEFAULT_ASPECT, p.width as f64 / p.height as f64);
             }
@@ -2234,6 +2239,42 @@ mod tests {
             let theirs = ours.replace(rating, "<xmp:Rating>-1</xmp:Rating>");
             let sc = parse_sidecar(&theirs, crate::crs::Target::RawAbsolute).unwrap();
             assert_eq!((sc.rating, sc.flag), (Some(0), Some(Flag::Reject)), "lc:flag {flag:?}");
+        }
+    }
+
+    /// A straightened crop in a foreign sidecar states the crop's corners on the unturned photo and an angle that turns the
+    /// other way (as a Lightroom catalog does), so the frame it describes is the one the crop tool shows, inside the photo.
+    /// Made-up numbers: a 60 × 40 photo, a 32° straighten.
+    #[test]
+    fn tilted_sidecar_crop_describes_the_same_frame_as_the_crop_tool() {
+        use lightcraft_geom::{Affine, CropGeometry, Point, Rect};
+        let (w, h) = (60.0, 40.0);
+        for angle in [32.0, -32.0] {
+            let want = CropGeometry { rect: Rect { x0: 0.3, y0: 0.3, x1: 0.7, y1: 0.7 }, angle };
+            assert!(want.is_within_image(w, h));
+            // the corners a foreign editor writes: the crop's opposite corners, turned back onto the unturned photo
+            let back = Affine::rotate_about(-angle.to_radians(), Point::new(w / 2.0, h / 2.0));
+            let a = back.apply(Point::new(want.rect.x0 * w, want.rect.y0 * h));
+            let b = back.apply(Point::new(want.rect.x1 * w, want.rect.y1 * h));
+            let x = format!(
+                r#"<rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+                crs:HasCrop="True" crs:CropLeft="{}" crs:CropTop="{}" crs:CropRight="{}" crs:CropBottom="{}" crs:CropAngle="{}"/>"#,
+                a.x / w,
+                a.y / h,
+                b.x / w,
+                b.y / h,
+                -angle
+            );
+            let sc = parse_sidecar(&x, crate::crs::Target::Rendered).unwrap();
+            let mut p = photo();
+            p.width = w as u32;
+            p.height = h as u32;
+            assert!(merge_into(&mut p, &sc, "t"));
+            let got = p.develop.crop.geometry;
+            assert!(got.is_within_image(w, h), "{angle}: {got:?}");
+            let close = |a: f64, b: f64| (a - b).abs() < 1e-6;
+            let (g, r) = (got.rect, want.rect);
+            assert!(close(got.angle, angle) && close(g.x0, r.x0) && close(g.y0, r.y0) && close(g.x1, r.x1) && close(g.y1, r.y1), "{angle}: {got:?}");
         }
     }
 
