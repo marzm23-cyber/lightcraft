@@ -45,8 +45,6 @@ fn with_photo() -> (Headless, u32) {
     let id = h.app.session.catalog.photos().next().unwrap().id.0;
     let added = cmd(&mut h, "board.photo.add", json!({"ids": [id], "frame": frame}));
     let item = added["items"][0].as_u64().unwrap() as u32;
-    // the next frame draws the board fitted to the canvas
-    h.app.ui.board.fitted_reset();
     h.settle(T);
     (h, item)
 }
