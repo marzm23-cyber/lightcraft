@@ -131,7 +131,7 @@ fn the_record_round_trips_through_a_sidecar() {
     let sc = crate::sidecar::parse_sidecar(&packet, crate::crs::Target::Rendered).unwrap();
     let mut other = s.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap().as_ref().clone();
     other.meta.licensing = Default::default();
-    crate::sidecar::merge_into(&mut other, &sc, "now");
+    crate::sidecar::merge_into(&mut other, &sc, &[], "now");
     assert_eq!(other.meta.licensing, before.licensing);
     assert_eq!(other.meta.copyright_url, before.copyright_url);
 }
