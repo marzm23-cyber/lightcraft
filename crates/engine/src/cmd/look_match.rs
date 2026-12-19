@@ -43,7 +43,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(
             "develop.matchLook",
             "Match Look to Hero",
-            ["Photo"],
+            [],
             None,
             "{hero?: photo id (default: the active photo), ids?: photos (default: the selection), groups?: [settingsGroup] (default: the copy groups without Geometry; crop and local adjustments are never copied), tolerance?: 0..1 (default 0.03, the distance of the median and of the spread between the 10th and 90th percentile of luminance)} — copy the hero's develop settings to the other photos, then set each photo's Exposure and Contrast so its tone matches the hero's; one undo step → {hero, changed, matched, rows: [{id, exposure, contrast, exposureBefore, contrastBefore, midError, spreadError, within}], notMeasured?, skipped: [{id, reason}]}. No model, no detection: tone only.",
             has_selection,

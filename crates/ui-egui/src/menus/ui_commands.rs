@@ -196,7 +196,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("view.infoOverlay", "Cycle Info Overlay", Some("Cmd+I"), "View>Loupe Overlay"),
     ("view.viewOptions", "View Options…", Some("Cmd+J"), "View>Loupe Overlay"),
     ("photo.suggestTags", "Suggest Tags…", None, "Photo"),
-    ("dialog.matchLook", "Match Look to Hero…", None, "Photo"),
+    ("dialog.matchLook", "Match Look to Hero…", None, "Edit"),
     ("view.chooseLayoutImage", "Choose Layout Image…", None, "View"),
     ("view.layoutImage", "Layout Image", Some("Cmd+Alt+O"), "View"),
     ("view.layoutImageOpacity", "Layout Image Opacity", None, ""),
