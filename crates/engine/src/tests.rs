@@ -11,6 +11,7 @@ mod album_remove;
 mod albums_local;
 mod autosync_wb;
 mod batch_sidebar;
+mod board;
 mod bursts;
 mod color;
 mod constrain_crop;

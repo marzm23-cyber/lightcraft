@@ -54,6 +54,10 @@ use sections::{SECTION_GAP, missing_count, pinned_header, section, section_drag,
 /// Draw the My Photos sidebar: title and open-library name, the scrollable sources, albums,
 /// folders and sections, with the section visibility menu on the title.
 pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
+    // the Board view lists its boards here instead of the library's sources
+    if app.ui.view == crate::state::ViewMode::Board {
+        return crate::panels::board::list::show(app, ui);
+    }
     let t = Tokens::get(ui.ctx());
     // the drags of sections and albums are the framework's: the app's state follows them
     sections::adopt_drags(app, ui);
