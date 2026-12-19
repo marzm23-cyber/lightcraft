@@ -180,23 +180,25 @@ pub(super) fn body(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, dlg: 
     let Dialog::Export { opts, full_size, resize, preset_name, limit_kb, dir, recipes, photos } = dlg else { return };
     let n = photos.as_ref().map_or_else(|| app.session.selection.ids.len().max(1), |(_, ids)| ids.len());
     ui.label(egui::RichText::new(crate::i18n::tr_format!("{n} photo{}", if n == 1 { "" } else { "s" }, n = n)).color(t.text_dim));
-    export_preset_row(app, ui, opts, full_size, resize, limit_kb);
+    let frame_in_use = opts.border.is_some() || !recipes.is_empty();
+    export_preset_row(app, ui, opts, full_size, resize, limit_kb, frame_in_use);
     ui.add_space(4.0);
     export_format_rows(ui, t, opts);
     export_color_rows(ui, t, opts);
     export_quality_rows(ui, opts, limit_kb);
     if opts.format.is_rendered() {
         export_size(ui, full_size, resize, &mut opts.ppi);
-        export_output_rows(app, ui, t, opts, (!*full_size).then_some(*resize), photos.as_ref().map(|(_, ids)| ids.as_slice()));
+        export_output_rows(app, ui, opts, (!*full_size).then_some(*resize), photos.as_ref().map(|(_, ids)| ids.as_slice()));
     } else {
         // an original, or a DNG of it, still leaves its location out when this is on (and is refused
         // when its file holds one): the setting stays in view, so it can be seen and turned off
         check(ui, "check:exportRemoveLocation", "Remove location info", &mut opts.remove_location);
     }
+    let first = photos.as_ref().map_or_else(|| first_export_photo(app, ui), |(_, ids)| ids.first().copied());
+    super::recipes::export_frame_section(app, ui, t, opts, recipes, first);
     ui.add_space(4.0);
     export_naming_rows(ui, opts);
     export_destination_rows(app, ui, t, opts, dir);
-    super::recipes::export_recipe_rows(app, ui, t, recipes);
     export_save_preset_row(app, ui, opts, *full_size, resize, *limit_kb, preset_name);
 }
 
@@ -208,6 +210,7 @@ fn export_preset_row(
     full_size: &mut bool,
     resize: &mut Resize,
     limit_kb: &mut u32,
+    frame_in_use: bool,
 ) {
     // Preset: load a built-in or saved set of options into the dialog
     field(ui, "Preset", |ui| {
@@ -245,6 +248,7 @@ fn export_preset_row(
             *limit_kb = o.limit_kb.unwrap_or(0);
             *opts = o;
         }
+        super::recipes::frame_toggle(ui, frame_in_use);
     });
 }
 
@@ -383,7 +387,6 @@ fn export_quality_rows(ui: &mut egui::Ui, opts: &mut ExportOptions, limit_kb: &m
 fn export_output_rows(
     app: &mut LightcraftApp,
     ui: &mut egui::Ui,
-    t: &Tokens,
     opts: &mut ExportOptions,
     resize: Option<Resize>,
     photos: Option<&[lightcraft_catalog::PhotoId]>,
@@ -410,8 +413,6 @@ fn export_output_rows(
     if !matches!(opts.metadata, M::None | M::Copyright) {
         check(ui, "check:exportRemoveLocation", "Remove location info", &mut opts.remove_location);
     }
-    let first = photos.map_or_else(|| first_export_photo(app, ui), |ids| ids.first().copied());
-    super::recipes::export_border_rows(app, ui, t, opts, first);
     export_watermark(app, ui, opts, resize, photos);
 }
 
@@ -973,6 +974,29 @@ mod sdk_export_tests {
         assert!(!opts(&h).watermark.as_ref().unwrap().photo_tags);
         assert_eq!(opts(&h).watermark.as_ref().unwrap().text, "Proof – {caption}");
         assert!(writes.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn border_and_recipes_open_beside_the_preset_and_the_ticked_presets_run_in_one_pass() {
+        let (mut h, writes) = fixture();
+        assert!(!h.app.widgets.iter().any(|(id, _)| id == "check:exportBorder"), "folded away until asked for");
+        click(&mut h, "button:exportFrame");
+        reveal(&mut h, "check:exportBorder");
+        click(&mut h, "check:exportBorder");
+        let border = opts(&h).border.clone().expect("the border switch makes a border");
+        assert!(border.is_active() && border.width > 0.0, "{border:?}");
+        assert!(h.step_until(T, |h| h.app.widgets.iter().any(|(id, _)| id == "image:exportBorderPreview")), "the preview is drawn");
+        // two ticked presets run together, in place of the dialog's own settings
+        reveal(&mut h, "check:exportRecipe-0");
+        click(&mut h, "check:exportRecipe-0");
+        click(&mut h, "check:exportRecipe-1");
+        let Some(Dialog::Export { recipes, .. }) = &h.app.ui.dialog else { panic!("export draft closed") };
+        assert_eq!(recipes.len(), 2, "{recipes:?}");
+        assert!(writes.lock().unwrap().is_empty(), "ticking writes nothing");
+        click(&mut h, "button:dialogOk");
+        assert!(h.step_until(Duration::from_secs(120), |_| writes.lock().unwrap().len() >= 2), "both presets wrote their files");
+        let paths: Vec<String> = writes.lock().unwrap().iter().map(|(p, _)| p.clone()).collect();
+        assert!(paths.iter().all(|p| p.starts_with("/lc-sdk-export-fixture")), "{paths:?}");
     }
 
     #[test]

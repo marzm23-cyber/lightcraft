@@ -1,5 +1,7 @@
 //! Export dialog: the border (with its live preview) and the run of several presets at once.
 
+use craft::ui::buttons::Button;
+use craft::ui::contract::{Props as _, Show as _};
 use lightcraft_develop::ControlSpec;
 use lightcraft_engine::export::{Border, ExportOptions, KeylineSide, Placement, Track as OutTrack};
 
@@ -49,14 +51,46 @@ fn colour_field(ui: &mut egui::Ui, id: &str, label: &str, colour: &mut [u8; 3]) 
     ui.data_mut(|d| d.insert_temp(key, (typed, *colour)));
 }
 
-/// Export dialog: the border switch, its settings and a preview of where the photo goes.
-pub(super) fn export_border_rows(
+fn frame_key() -> egui::Id {
+    egui::Id::unique(("exportFrame", "open"))
+}
+
+/// Export dialog: the button, beside the Preset menu, that opens the border and the run-several
+/// list ([`export_frame_section`]). They stay folded away so the dialog keeps its height while they
+/// are not in use; `in_use` (a border or a ticked preset is set) marks the button.
+pub(super) fn frame_toggle(ui: &mut egui::Ui, in_use: bool) {
+    let mut open = ui.ctx().data(|d| d.get_temp::<bool>(frame_key())).unwrap_or(false);
+    let label = if in_use { "Border and recipes (on)" } else { "Border and recipes" };
+    let shown = Button::new(crate::i18n::tr(label)).id_salt("export-frame").selected(open).show(ui);
+    if !craft::ui::runtime::measure::active(ui.ctx()) {
+        crate::widgets::register_response("button:exportFrame", shown.response.rect, &shown.response);
+        if shown.clicked() {
+            open = !open;
+            ui.ctx().data_mut(|d| d.insert_temp(frame_key(), open));
+        }
+    }
+}
+
+/// Export dialog: the border and the run-several list, shown while [`frame_toggle`] is open.
+pub(super) fn export_frame_section(
     app: &mut LightcraftApp,
     ui: &mut egui::Ui,
     t: &Tokens,
     opts: &mut ExportOptions,
+    recipes: &mut Vec<String>,
     photo: Option<lightcraft_catalog::PhotoId>,
 ) {
+    if !ui.ctx().data(|d| d.get_temp::<bool>(frame_key())).unwrap_or(false) {
+        return;
+    }
+    if opts.format.is_rendered() {
+        export_border_rows(app, ui, t, opts, photo);
+    }
+    export_recipe_rows(app, ui, t, recipes);
+}
+
+/// Export dialog: the border switch, its settings and a preview of where the photo goes.
+fn export_border_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, opts: &mut ExportOptions, photo: Option<lightcraft_catalog::PhotoId>) {
     let mut on = opts.border.is_some();
     if check(ui, "check:exportBorder", "Border", &mut on).changed() {
         opts.border = on.then(|| Box::new(Border { width: if opts.track == OutTrack::Print { 0.5 } else { 40.0 }, ..Default::default() }));
@@ -155,7 +189,7 @@ fn border_preview(app: &LightcraftApp, ui: &mut egui::Ui, opts: &ExportOptions, 
 }
 
 /// Export dialog: tick several presets to run them in one pass, each into its own subfolder.
-pub(super) fn export_recipe_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, recipes: &mut Vec<String>) {
+fn export_recipe_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, recipes: &mut Vec<String>) {
     ui.add_space(4.0);
     field(ui, "Run several", |ui| {
         ui.label(egui::RichText::new(crate::i18n::tr("Tick presets to export them all in one run.")).color(t.text_dim));
