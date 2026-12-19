@@ -558,10 +558,12 @@ fn body_inner(app: &mut LightcraftApp, ui: &mut egui::Ui, d: &mut ImportDialog) 
             d.preset = pid;
         }
     });
+    // (shown once a preset is saved, as before the built-in ones)
     if !app.session.metadata_presets.is_empty() {
+        let presets = app.session.all_metadata_presets();
         field(ui, "Metadata", |ui| {
             let mut options = vec![("", crate::i18n::tr("None"))];
-            options.extend(app.session.metadata_presets.iter().map(|m| (m.name.as_str(), m.name.as_str())));
+            options.extend(presets.iter().map(|m| (m.name.as_str(), m.name.as_str())));
             if let Some(value) = controls::select(ui, "importMetadata", "Metadata preset", &d.metadata_preset, &options, false) {
                 d.metadata_preset = value;
             }

@@ -19,6 +19,7 @@ mod exif;
 pub mod focus;
 pub mod heif;
 mod iptc;
+mod licensing;
 pub mod mrw;
 mod psd;
 mod xmp;
@@ -59,6 +60,10 @@ pub fn embedded(bytes: &[u8]) -> Embedded {
 pub use exif::{from_tiff, read_exif, strip_exif_header, try_read_exif, try_read_exif_with, write_exif};
 pub use focus::FocusPoint;
 pub use iptc::parse_iptc;
+pub use licensing::{
+    DEFAULT_RIGHTS_LABEL, DataMining, DateCertainty, Licensing, LicensingXmp, ModelRelease, PLUS_NS, PropertyRelease, RIGHTS_LABELS, RightsLabel,
+    SourceType, credit_line, inject_licensing, rights_label, rights_label_for_uri,
+};
 pub use lightcraft_geom::{Orientation, Rect};
 pub use xmp::{CRS_NS, LC_NS, RegionFrame, XmpData, XmpError, XmpValue, parse_xmp, write_xmp, write_xmp_lc};
 
@@ -73,7 +78,7 @@ pub struct MergeRules<'a> {
 
 /// Merge `fresh` into `existing` following `rules`.
 pub fn merge_xmp(existing: &str, fresh: &str, rules: MergeRules) -> Result<String, XmpError> {
-    let namespaces = [craft_metadata::XmpNamespace { prefix: "lc", uri: LC_NS }];
+    let namespaces = [craft_metadata::XmpNamespace { prefix: "lc", uri: LC_NS }, craft_metadata::XmpNamespace { prefix: "plus", uri: PLUS_NS }];
     craft_metadata::merge_xmp(
         existing,
         fresh,

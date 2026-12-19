@@ -243,6 +243,9 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
                 ui.label(egui::RichText::new(crate::i18n::tr(text)).color(if online { t.text_dim } else { t.accent }));
             }
         }
+        // the Licensing and archive section, off by default (`view.licensingPanel`)
+        let lic_mixed = if for_selected { licensing::mixed(&app.session.catalog, &selected, &m) } else { Vec::new() };
+        licensing::section(app, ui, &m, &lic_mixed, &targets);
         ui.add_space(10.0);
         if text_button(ui, "allMetadata", crate::i18n::tr("All Metadata…"), false)
             .on_hover_text(crate::i18n::tr("EXIF, GPS, XMP and saved catalog metadata"))
@@ -588,6 +591,8 @@ fn meta_field(app: &mut LightcraftApp, ui: &mut egui::Ui, label: &str, key: &str
     }
     ui.add_space(Env::of(ui).tokens.space.gap.section);
 }
+
+mod licensing;
 
 #[cfg(test)]
 #[path = "info_copyright_tests.rs"]

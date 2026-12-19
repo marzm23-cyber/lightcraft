@@ -170,6 +170,8 @@ pub struct AppSettings {
     /// values the selected photos share and marks each field where they differ (Selected Photos),
     /// false shows the active photo's values (Target Photo) (`view.infoSelectedPhotos`).
     pub info_selected_photos: bool,
+    /// The Info panel's Licensing and archive section (`view.licensingPanel`). Off (the default) hides it.
+    pub licensing_panel: bool,
     /// Filmstrip: file names and formats. On shows them above every thumbnail; off (the default) shows them
     /// only on the thumbnail under the pointer or with the keyboard focus.
     pub film_names: bool,
@@ -275,6 +277,7 @@ impl Default for AppSettings {
             memory_mb: 0,
             hot_pixel_limit: HOT_PIXEL_LIMIT_DEFAULT,
             info_selected_photos: true,
+            licensing_panel: false,
             film_names: false,
             film_badges: true,
             grid_badges: GridBadges::Auto,

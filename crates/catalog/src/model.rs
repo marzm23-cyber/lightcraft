@@ -217,6 +217,9 @@ pub struct Meta {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub copyright_url: String,
     pub creator: String,
+    /// Licensing and archive fields (PLUS licensor, releases, data mining, accession number, archive record).
+    #[serde(skip_serializing_if = "lightcraft_meta::Licensing::is_blank")]
+    pub licensing: lightcraft_meta::Licensing,
     pub keywords: Vec<String>,
     /// Face/pet/focus regions read from XMP (MWG-RS), on the upright (EXIF-oriented) photo.
     /// Removing or resizing one edits the catalog only; LightCraft never writes regions to XMP.

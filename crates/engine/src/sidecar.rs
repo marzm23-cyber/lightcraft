@@ -175,6 +175,8 @@ pub struct SidecarData {
     pub country: Option<String>,
     pub alt_text: Option<String>,
     pub extended_description: Option<String>,
+    /// Licensing and archive fields the packet holds ([`lightcraft_meta::Licensing::from_xmp`]).
+    pub licensing: Option<lightcraft_meta::Licensing>,
     pub keywords: Option<Vec<String>>,
     pub regions: Option<Vec<lightcraft_meta::Region>>,
     /// The size the regions were drawn on, when they don't say how the photo was turned
@@ -231,6 +233,7 @@ pub fn parse_sidecar_with(xmp: &str, target: crate::crs::Target, frame: lightcra
         country: m.country.clone(),
         alt_text: m.alt_text.clone(),
         extended_description: m.extended_description.clone(),
+        licensing: lightcraft_meta::Licensing::from_xmp(&d),
         keywords: (!m.keywords.is_empty() || !m.hierarchical_keywords.is_empty())
             .then(|| lightcraft_catalog::keywords::from_file(&m.keywords, &m.hierarchical_keywords)),
         // A sidecar that has `mwg-rs:Regions` at all (even an empty list) was written by an app that
@@ -369,6 +372,9 @@ pub fn merge_into(p: &mut Photo, sc: &SidecarData, now: &str) -> bool {
             *dst = v.clone();
         }
     }
+    if let Some(l) = &sc.licensing {
+        m.licensing = l.clone();
+    }
     if let Some(marked) = sc.copyright_marked {
         m.copyright_status = lightcraft_catalog::CopyrightStatus::from_marked(Some(marked));
     }
@@ -467,6 +473,9 @@ impl SidecarData {
         }
         if other.extended_description.is_some() {
             self.extended_description = other.extended_description;
+        }
+        if other.licensing.is_some() {
+            self.licensing = other.licensing;
         }
         if other.keywords.is_some() {
             self.keywords = other.keywords;
@@ -849,7 +858,11 @@ pub fn sidecar_packet_with(
     if !remove_location && !p.meta.location.trim().is_empty() {
         lc.push(("location", p.meta.location.as_str()));
     }
-    lightcraft_meta::write_xmp_lc(&meta, &lc)
+    // licensing and archive fields: raw files are digital captures; any other file's type is the photographer's to say
+    let auto_source = (p.kind == lightcraft_catalog::MediaKind::Raw).then_some(lightcraft_meta::SourceType::DigitalCapture);
+    let licensing = p.meta.licensing.to_xmp(&p.meta.creator, auto_source);
+    lc.extend(licensing.lc.iter().map(|(k, v)| (*k, v.as_str())));
+    lightcraft_meta::inject_licensing(&lightcraft_meta::write_xmp_lc(&meta, &lc), &licensing.xml)
 }
 
 /// The properties LightCraft writes and owns in a sidecar: replaced on every save (removed when
@@ -876,6 +889,11 @@ pub const OWNED: &[&str] = &[
     "lc:*",
 ];
 
+/// The standard properties the licensing fields write, owned only by a photo whose licensing record is in use
+/// ([`lightcraft_meta::Licensing::active`]): another app's `dc:source` or `photoshop:Credit` stays on a photo
+/// whose licensing fields were never touched.
+pub const LICENSING_OWNED: &[&str] = &["dc:identifier", "dc:source", "photoshop:Credit", "Iptc4xmpExt:DigitalSourceType", "plus:*"];
+
 /// Properties replaced only when LightCraft has a value (capture time; GPS, which LightCraft
 /// doesn't read from sidecars): otherwise the sidecar's own value stays. Anything else LightCraft
 /// writes (`xmp:CreatorTool`) goes only into new sidecars.
@@ -890,6 +908,12 @@ pub const GPS_OWNED: &[&str] = &["exif:GPSLatitude", "exif:GPSLongitude", "exif:
 /// capture time was edited in LightCraft ([`Session::captured_edited`]): an edit undone back to no
 /// capture time is removed from the sidecar, as [`GPS_OWNED`] does for the position.
 pub const CAPTURED_OWNED: &[&str] = &["exif:DateTimeOriginal", "photoshop:DateCreated"];
+
+/// [`sidecar_contents`] for a test of licensing ownership: `fresh` merged into the packet at `path`.
+#[cfg(test)]
+pub(crate) fn merge_for_test(path: &Path, fresh: String, licensing_owned: bool) -> String {
+    sidecar_contents(path, fresh, "t", false, false, licensing_owned).map(|(data, _, _)| data).unwrap_or_default()
+}
 
 /// Write `data` to `path` atomically: a temp file next to it, synced, then renamed over it.
 fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
@@ -940,6 +964,7 @@ fn sidecar_contents(
     stamp: &str,
     gps_owned: bool,
     captured_owned: bool,
+    licensing_owned: bool,
 ) -> std::io::Result<(String, bool, Option<PathBuf>)> {
     let bytes = match crate::read_file::read_regular(path, SIDECAR_READ_MAX) {
         Ok(b) => b,
@@ -950,8 +975,13 @@ fn sidecar_contents(
     if bytes.iter().all(u8::is_ascii_whitespace) {
         return Ok((fresh, false, None));
     }
-    let owned: Vec<&str> =
-        OWNED.iter().chain(if gps_owned { GPS_OWNED } else { &[] }).chain(if captured_owned { CAPTURED_OWNED } else { &[] }).copied().collect();
+    let owned: Vec<&str> = OWNED
+        .iter()
+        .chain(if gps_owned { GPS_OWNED } else { &[] })
+        .chain(if captured_owned { CAPTURED_OWNED } else { &[] })
+        .chain(if licensing_owned { LICENSING_OWNED } else { &[] })
+        .copied()
+        .collect();
     let rules = lightcraft_meta::MergeRules { owned: &owned, owned_if_present: OWNED_IF_STATED };
     let why = match std::str::from_utf8(&bytes) {
         Ok(old) => match lightcraft_meta::merge_xmp(old, &fresh, rules) {
@@ -1516,7 +1546,8 @@ impl Session {
         let err = |e: std::io::Error| EngineError::Other(format!("{}: {e}", path.display()));
         let (gps_owned, captured_owned) = (self.gps_edited.contains(&id), self.captured_edited.contains(&id));
         let (data, merged, backup) =
-            sidecar_contents(&path, sidecar_packet(p, &self.catalog), &(self.clock)(), gps_owned, captured_owned).map_err(err)?;
+            sidecar_contents(&path, sidecar_packet(p, &self.catalog), &(self.clock)(), gps_owned, captured_owned, p.meta.licensing.active)
+                .map_err(err)?;
         write_atomic(&path, data.as_bytes()).map_err(err)?;
         self.note_sidecar_write(&path, data.as_bytes());
         Ok(SidecarSaved { path, merged, backup })
@@ -2085,7 +2116,7 @@ mod tests {
         let path = dir.join("a.xmp");
         std::fs::write(&path, &old).unwrap();
         let fresh = lightcraft_meta::write_xmp_lc(&lightcraft_meta::Metadata { rating: Some(3), ..Default::default() }, &[("settings", "{}")]);
-        assert!(super::sidecar_contents(&path, fresh, "t", false, false).is_err());
+        assert!(super::sidecar_contents(&path, fresh, "t", false, false, false).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no backup was made");
         std::fs::remove_dir_all(dir).unwrap();
@@ -2100,7 +2131,7 @@ mod tests {
         let path = dir.join("a.xmp");
         std::fs::write(&path, "not xml at all").unwrap();
         let fresh = lightcraft_meta::write_xmp_lc(&lightcraft_meta::Metadata { rating: Some(3), ..Default::default() }, &[("settings", "{}")]);
-        let (data, merged, backup) = super::sidecar_contents(&path, fresh.clone(), "t", false, false).unwrap();
+        let (data, merged, backup) = super::sidecar_contents(&path, fresh.clone(), "t", false, false, false).unwrap();
         assert!(!merged && data == fresh);
         assert!(backup.is_some_and(|b| std::fs::read_to_string(b).unwrap() == "not xml at all"));
         std::fs::remove_dir_all(dir).unwrap();
@@ -2120,7 +2151,7 @@ mod tests {
         let path = dir.join("a.xmp");
         std::fs::write(&path, &old).unwrap();
         let fresh = lightcraft_meta::write_xmp_lc(&lightcraft_meta::Metadata { rating: Some(3), ..Default::default() }, &[("settings", "{}")]);
-        assert!(super::sidecar_contents(&path, fresh, "t", false, false).is_err());
+        assert!(super::sidecar_contents(&path, fresh, "t", false, false, false).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no backup was made");
         std::fs::remove_dir_all(dir).unwrap();

@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 /// LightCraft's XMP namespace URI (prefix `lc`).
 pub const LC_NS: &str = "http://ns.lightcraft.app/lc/1.0/";
 
-const LC_NAMESPACES: &[XmpNamespace<'static>] = &[XmpNamespace { prefix: "lc", uri: LC_NS }];
+const LC_NAMESPACES: &[XmpNamespace<'static>] =
+    &[XmpNamespace { prefix: "lc", uri: LC_NS }, XmpNamespace { prefix: "plus", uri: crate::licensing::PLUS_NS }];
 
 /// Result of [`parse_xmp`].
 #[derive(Clone, Debug, Default, PartialEq)]

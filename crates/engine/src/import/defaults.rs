@@ -83,7 +83,7 @@ pub fn apply_import_defaults(s: &Session, p: &mut Photo) {
     if p.meta.creator.trim().is_empty() && !d.creator.trim().is_empty() {
         p.meta.creator = d.creator.trim().to_string();
     }
-    if let Some(mp) = d.metadata_preset.as_ref().and_then(|n| s.metadata_presets.iter().find(|m| m.name.eq_ignore_ascii_case(n))) {
+    if let Some(mp) = d.metadata_preset.as_ref().and_then(|n| s.all_metadata_presets().into_iter().find(|m| m.name.eq_ignore_ascii_case(n))) {
         crate::cmd::metadata::apply_to(&mut p.meta, &mp.fields);
     }
     apply_import_look(s, p);
