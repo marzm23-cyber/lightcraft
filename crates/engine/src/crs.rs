@@ -491,6 +491,12 @@ pub fn to_partial(props: &Props, target: Target) -> Value {
     if let Some(b) = boolean(props, "crs:AutoLateralCA") {
         put(o, "optics.remove_ca", json!(b));
     }
+    // the lens profile's own strengths (100 = as the profile says), and the manual Red/Cyan and
+    // Blue/Yellow fringe sliders [inferred: the field names match those sliders]
+    n(o, "LensProfileDistortionScale", "optics.profile_distortion");
+    n(o, "LensProfileVignettingScale", "optics.profile_vignetting");
+    n(o, "ChromaticAberrationR", "optics.ca_red");
+    n(o, "ChromaticAberrationB", "optics.ca_blue");
     n(o, "LensManualDistortionAmount", "optics.distortion");
     n(o, "VignetteAmount", "optics.vignetting");
     n(o, "VignetteMidpoint", "optics.vignetting_midpoint");
@@ -616,10 +622,9 @@ pub fn to_partial_report(props: &Props, values: Option<&crate::crs_masks::Values
             // the auto adjustments' result already lives in the tonal fields beside them
             || matches!(k, "AutoBrightness" | "AutoContrast" | "AutoExposure" | "AutoShadows")
             || (k == "PointColors" && value_is(k, &empty_points))
-            // the lens profile's strengths, written at their default (100 %) next to every
-            // profile; Lightroom writes no CA scale at all in a real sidecar set, so its
-            // default comes from the same strength family
-            || (matches!(k, "LensProfileDistortionScale" | "LensProfileVignettingScale" | "LensProfileChromaticAberrationScale")
+            // the lens profile's CA strength, written at its default (100 %) next to a profile
+            // (the profile has no CA strength control, so away from 100 it is reported)
+            || (k == "LensProfileChromaticAberrationScale"
                 && value_is(k, &|v| v.iter().all(|s| s.trim() == "100")))
     };
     let mut unmapped: Vec<String> = props

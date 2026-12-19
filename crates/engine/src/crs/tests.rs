@@ -120,10 +120,10 @@ fn conditional_fields_report_away_from_their_default() {
     // the lens-profile strength trio at 100 % is the profile's own bookkeeping (Lightroom
     // writes DistortionScale at 100 on every sidecar of a real set); any other strength is a
     // correction LightCraft does not carry over
-    for scale in ["LensProfileDistortionScale", "LensProfileVignettingScale", "LensProfileChromaticAberrationScale"] {
-        assert!(at(scale, "100").is_empty(), "{scale} at its default is quiet");
-        assert_eq!(at(scale, "60"), [scale], "{scale} away from its default is reported");
-    }
+    // (the distortion and vignetting strengths are mapped now; only the CA strength has no control)
+    let scale = "LensProfileChromaticAberrationScale";
+    assert!(at(scale, "100").is_empty(), "{scale} at its default is quiet");
+    assert_eq!(at(scale, "60"), [scale], "{scale} away from its default is reported");
     // an empty Point Colors set is the profile's own bookkeeping; a used slot is a real gap
     assert!(at("PointColors", "-1.000000, -1.000000, -1.000000, -1.000000").is_empty());
     assert_eq!(at("PointColors", "0.5, 0.2, 0.1, 10, 0, 0, 0, 0"), ["PointColors"]);
@@ -781,9 +781,11 @@ fn lightroom_profile_bookkeeping_is_not_reported() {
     let look = r#"<crs:Look rdf:parseType="Resource"><crs:Name>Vivid</crs:Name></crs:Look>"#;
     assert_eq!(unmapped(&preset_packet(bookkeeping, "")), Vec::<String>::new());
     assert_eq!(unmapped(&preset_packet(bookkeeping, look)), ["Look"], "the Look is a real gap");
-    // a lens profile's strength away from 100 % is an adjustment we don't carry over
-    let scaled = preset_packet(r#"crs:LensProfileDistortionScale="60""#, "");
-    assert_eq!(unmapped(&scaled), ["LensProfileDistortionScale"]);
+    // a lens profile's CA strength away from 100 % is an adjustment we don't carry over (the
+    // distortion and vignetting strengths are applied)
+    let scaled = preset_packet(r#"crs:LensProfileChromaticAberrationScale="60""#, "");
+    assert_eq!(unmapped(&scaled), ["LensProfileChromaticAberrationScale"]);
+    assert!(unmapped(&preset_packet(r#"crs:LensProfileDistortionScale="60""#, "")).is_empty());
 }
 
 /// A packet that names a profile through `crs:Look`, as a photo's own settings do.
@@ -833,4 +835,17 @@ fn disabled_lens_profile_switch_keeps_embedded_corrections() {
     assert!(apply_partial(&d, &to_partial(&p, Target::Any), 1.0).optics.lens_profile);
     let on = props(&preset_packet("", "").replace(r#"crs:LensProfileEnable="0""#, r#"crs:LensProfileEnable="1""#));
     assert!(apply_partial(&DevelopSettings::default(), &to_partial(&on, Target::Any), 1.0).optics.lens_profile);
+}
+
+#[test]
+fn lens_profile_strengths_and_fringe_sliders_reach_the_optics_controls() {
+    let packet = r#"<rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+        crs:LensProfileDistortionScale="60" crs:LensProfileVignettingScale="140" crs:ChromaticAberrationR="-20" crs:ChromaticAberrationB="15"/>"#;
+    let p = props(packet);
+    let (_, unmapped) = to_partial_report(&p, None, Target::Any, 1.5);
+    assert!(unmapped.is_empty(), "mapped fields are not reported: {unmapped:?}");
+    let applied = apply_partial(&DevelopSettings::default(), &to_partial(&p, Target::Any), 1.0).optics;
+    assert!(applied.profile_distortion < 100.0, "distortion strength lowered: {}", applied.profile_distortion);
+    assert!(applied.profile_vignetting > 100.0, "vignetting strength raised: {}", applied.profile_vignetting);
+    assert!(applied.ca_red < 0.0 && applied.ca_blue > 0.0, "fringe sliders keep their sign");
 }

@@ -240,6 +240,8 @@ application's renderer and is not mapped: the photo keeps LightCraft's own proce
 | `GrainAmount`, `GrainSize`, `GrainFrequency` | `grain.amount`, `grain.size`, `grain.roughness` | |
 | `LensProfileEnable`, `AutoLateralCA` | `optics.lens_profile`, `optics.remove_ca` | lens profiles are the file's own (DNG-embedded) corrections, which Lightroom applies whatever its profile switch says (our inference): only `LensProfileEnable=1` carries over, `0` leaves the switch as it is |
 | `LensManualDistortionAmount`, `VignetteAmount`, `VignetteMidpoint` | `optics.distortion`, `optics.vignetting`, `optics.vignetting_midpoint` | |
+| `LensProfileDistortionScale`, `LensProfileVignettingScale` | `optics.profile_distortion`, `optics.profile_vignetting` | the profile's strengths, 100 = as the profile says |
+| `ChromaticAberrationR`, `ChromaticAberrationB` | `optics.ca_red`, `optics.ca_blue` | Red/Cyan and Blue/Yellow fringe sliders (matched by name, not measured against Lightroom) |
 | `DefringePurple/GreenAmount/HueLo/HueHi` | `optics.defringe_*` | |
 | `ShadowTint`, `RedHue/Saturation`, `GreenHue/Saturation`, `BlueHue/Saturation` | `calibration.shadows_tint`, `calibration.red_hue/red_sat`, … | Calibration panel, 1:1 |
 | `PerspectiveVertical/Horizontal/Rotate/Scale/Aspect/X/Y` | `geometry.vertical/horizontal/rotate/scale/aspect/offset_x/offset_y` | |
@@ -275,9 +277,8 @@ own settings). Local adjustments and spot removal are read as described below.
 
 **Reported, not applied:** the legacy leftovers (`Defringe`, `Smoothness`, the process-version 2010 channel curves
 `ToneCurveRed/Green/Blue` - the old master `ToneCurve` is read when the packet has no 2012 curve), the ACR HDR display fields (`SDRBlend` and its siblings, `HDRMaxValue`,
-`ToneMapStrength`), `ChromaticAberrationR/B`, `MoireFilter`, `ToggleStyleAmount` / `ToggleStyleDigest`, the
-lens-profile strengths away from their default (`LensProfileDistortionScale`, `LensProfileVignettingScale`,
-`LensProfileChromaticAberrationScale`), a used `PointColors` set, `LookName`, `Highlight2012`,
+`ToneMapStrength`), `MoireFilter`, `ToggleStyleAmount` / `ToggleStyleDigest`, the
+lens-profile CA strength away from its default (`LensProfileChromaticAberrationScale`; the profile has no CA strength control), a used `PointColors` set, `LookName`, `Highlight2012`,
 `DepthBasedCorrections` / `DepthMapInfo` and a stray top-level `RangeMaskMapInfo` reach the import report as
 unmapped adjustments. The packet bookkeeping beside them
 (auto-defaults, preview cache, file handling, profile match keys, `Converter`, `What`) is ignored silently. The
