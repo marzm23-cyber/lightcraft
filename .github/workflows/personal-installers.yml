@@ -1,0 +1,85 @@
+# Personal installers: builds an UNSIGNED Mac .dmg and Windows installer (.msi + portable .zip)
+# from this fork with the repository's own packaging scripts, and keeps them as downloadable
+# run artifacts. Manual only (Actions tab > "Personal installers" > Run workflow).
+#
+# Deliberately does NOT publish a release, use secrets or sign anything: macOS gets an ad-hoc
+# signature (Gatekeeper warns once), Windows is unsigned (SmartScreen warns once).
+# Click-through steps: docs/personal/installers.md
+name: Personal installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      mac-arch:
+        description: "Mac build: aarch64 = Apple-silicon Macs (M1 and newer), universal = also Intel Macs (slower)"
+        type: choice
+        options: [aarch64, universal]
+        default: aarch64
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-installers-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  mac:
+    name: Mac .dmg (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-darwin --target x86_64-apple-darwin
+          rustup default stable
+      # No MACOS_SIGN_IDENTITY / Apple secrets are set, so package.sh signs ad-hoc and skips notarizing.
+      - name: Build the .dmg
+        env:
+          DIST: ${{ runner.temp }}/dist
+          CARGO_TARGET_DIR: ${{ runner.temp }}/target
+        run: bash packaging/macos/package.sh --arch "${{ inputs.mac-arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marcellus-editor-mac-${{ inputs.mac-arch }}
+          path: ${{ runner.temp }}/dist/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  windows:
+    name: Windows .msi + portable .zip (unsigned)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc
+          rustup default stable
+      - name: Install WiX
+        run: dotnet tool install --global wix --version 5.0.2
+      # No signing secrets are set, so sign.ps1 warns and leaves the files unsigned.
+      - name: Build the installer
+        env:
+          DIST: ${{ runner.temp }}\dist
+          CARGO_TARGET_DIR: ${{ runner.temp }}\target
+        run: pwsh packaging/windows/package.ps1 -Arch x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marcellus-editor-windows-x64
+          path: |
+            ${{ runner.temp }}\dist\*.msi
+            ${{ runner.temp }}\dist\*-portable.zip
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
