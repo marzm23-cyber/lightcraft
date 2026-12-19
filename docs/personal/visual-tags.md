@@ -22,8 +22,8 @@ Offers keywords for photos from **your own keyword list only**, using a small mo
 
 | | |
 |---|---|
-| Model | OpenAI CLIP ViT-B/32 (`openai/clip-vit-base-patch32`), Hugging Face safetensors |
-| Licence | MIT (OpenAI CLIP). Fine for a personal GPL build. |
+| Model | LAION CLIP ViT-B/32 (`laion/CLIP-ViT-B-32-laion2B-s34B-b79K`), Hugging Face safetensors. (OpenAI's own repository has no safetensors file, so it can't be used.) |
+| Licence | MIT (LAION / OpenCLIP). Fine for a personal GPL build. |
 | Download | about 605 MB (f32). Kept in `<config>/models/clip-vit-b32` (or `LIGHTCRAFT_TAGS_DIR`). Not in the repo. |
 | Speed (measured) | about 0.2 s per photo on a 4-core CPU, so about 9 hours for 160,000 photos on that CPU. Unmeasured on a Mac (Metal should be much faster). |
 | Keyword list | one-off: about 1 to 1.5 minutes on that CPU for about 1000 keywords; kept in memory for the session |
