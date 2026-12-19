@@ -87,6 +87,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("map.locationFilter", "Location Filter", None, ""),
     ("map.showPins", "Map Pins", None, ""),
     ("map.showLocations", "Saved Locations List", None, ""),
+    ("map.navigatorWidth", "Map Navigator Width", None, ""),
     ("map.showAlbums", "Map Albums", None, ""),
     ("map.hoverCard", "Map Hover Card", None, ""),
     ("map.toolbar", "Map Toolbar Items", None, ""),
@@ -190,7 +191,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("view.licensingPanel", "Licensing and Archive Fields", None, ""),
     ("view.fullScreenPreview", "Full Screen Preview", Some("F"), "View"),
     ("view.lightsOut", "Lights Out", Some("Shift+L"), "View"),
-    ("view.enterFullScreen", "Enter Full Screen", Some("Cmd+Shift+F"), "View"),
+    // macOS: the system's own key for window full screen (⌃⌘F, 🌐F on newer keyboards)
+    ("view.enterFullScreen", "Enter Full Screen", Some(if cfg!(target_os = "macos") { "Ctrl+Cmd+F" } else { "Cmd+Shift+F" }), "View"),
     ("view.infoOverlay", "Cycle Info Overlay", Some("Cmd+I"), "View>Loupe Overlay"),
     ("view.viewOptions", "View Options…", Some("Cmd+J"), "View>Loupe Overlay"),
     ("photo.suggestTags", "Suggest Tags…", None, "Photo"),
@@ -296,7 +298,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("merge.hdrPanoramaLast", "HDR Panorama with Last Settings", None, "Photo>Photo Merge"),
     ("file.addPhotos", "Import Photos…", Some("Cmd+Shift+I"), "File"),
     ("file.addFolder", "Import from Folder…", None, "File"),
-    // {path?, into?: open | new, name?, location?}: asks where the catalog goes unless `into` (or
+    // {path?, into?: open | new, name?, location?, fileTypes?}: asks where the catalog goes unless `into` (or
     // Settings) says (#2672, `lightroom_destination`)
     ("file.importLightroom", "Import Lightroom Catalog…", None, "File"),
     ("file.addFromDevice", "Import from Device", None, ""),

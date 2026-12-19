@@ -825,6 +825,19 @@ fn a_look_that_stays_unavailable_is_still_reported_and_selects_nothing() {
     assert!(preset.get("profile").is_none(), "{preset}");
 }
 
+/// Only outright digests of LightCraft's own state are non-rendering: a dropped local
+/// correction changes the render whatever its component is named (#3050).
+#[test]
+fn only_outright_digests_are_non_rendering() {
+    assert!(non_rendering("AutoToneDigest"));
+    // Lightroom writes these beside their digests: checksums too, just not suffix-shaped
+    assert!(non_rendering("AutoToneDigestNoSat"));
+    assert!(non_rendering("InputDigestVersion"));
+    assert!(!non_rendering("ColorVariance"), "the Variance slider is an adjustment");
+    assert!(!non_rendering("Spot: FutureDigest"), "a dropped spot changes the render");
+    assert!(!non_rendering("Mask: FutureDigest"), "so does a dropped mask");
+}
+
 #[test]
 fn disabled_lens_profile_switch_keeps_embedded_corrections() {
     // Lightroom applies a file's built-in lens corrections regardless of its profile switch,
