@@ -34,7 +34,7 @@ impl TagModel for Colours {
         self.pictures.fetch_add(1, Ordering::SeqCst);
         let n = (rgb.len() / 3).max(1) as f32;
         let mut m = [0f32; 3];
-        for px in rgb.chunks_exact(3) {
+        for px in rgb.as_chunks::<3>().0 {
             m.iter_mut().zip(px).for_each(|(a, b)| *a += b / n);
         }
         if m.iter().all(|v| *v < 1e-4) {

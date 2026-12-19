@@ -29,7 +29,7 @@ impl TagModel for Colours {
     fn embed_image(&self, rgb: &[f32], _: usize, _: usize) -> Result<Vec<f32>, String> {
         let n = (rgb.len() / 3).max(1) as f32;
         let (mut r, mut g) = (0.0, 0.0);
-        for px in rgb.chunks_exact(3) {
+        for px in rgb.as_chunks::<3>().0 {
             r += px[0] / n;
             g += px[1] / n;
         }
