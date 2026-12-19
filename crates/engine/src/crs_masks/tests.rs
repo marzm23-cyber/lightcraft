@@ -367,3 +367,14 @@ fn spots_render() {
         |d: &DevelopSettings| lightcraft_pipeline::render(&img, &Default::default(), d, &lightcraft_pipeline::RenderRequest::fit(96, 64)).image.data;
     assert_ne!(render(&DevelopSettings { light: s.light, ..Default::default() }), render(&s), "the spots change the picture");
 }
+
+#[test]
+fn a_brush_with_mask_value_zero_erases_and_a_hard_brush_has_no_feather() {
+    let packet = PACKET.replace(r#"crs:Radius="0.02" crs:MaskValue="1""#, r#"crs:Radius="0.02" crs:CenterWeight="1" crs:MaskValue="0""#);
+    let d = lightcraft_meta::parse_xmp(&packet).unwrap();
+    let (partial, _) = crate::crs::to_partial_report(&d.properties, Some(&d.values), crate::crs::Target::Any, 1.5);
+    let s = DevelopSettings::default().merged(&partial).expect("valid settings");
+    let MaskShape::Brush { strokes } = &s.masks[2].components[0].shape else { panic!() };
+    assert!(strokes[1].erase && !strokes[0].erase, "only the MaskValue 0 stroke erases");
+    assert!(strokes[1].feather < strokes[0].feather, "a fully hard brush is less feathered than a soft one");
+}
