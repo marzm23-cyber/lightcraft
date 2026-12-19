@@ -30,6 +30,7 @@ pub(crate) mod lens_choice;
 pub mod lens_refresh;
 pub mod library;
 pub mod licensing;
+pub mod look_match;
 pub mod lut_profiles;
 pub mod manage;
 pub mod map;
@@ -208,6 +209,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(map::specs());
         v.extend(metadata::specs());
         v.extend(licensing::specs());
+        v.extend(look_match::specs());
         v.extend(visual_tags::specs());
         v.extend(geocode::specs());
         v.extend(filters::specs());

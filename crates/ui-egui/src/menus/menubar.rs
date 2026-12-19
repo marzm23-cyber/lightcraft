@@ -271,6 +271,7 @@ const LAYOUT: &[(&str, &[&str])] = &[
             "photo.convertNegative",
             "develop.reset",
             "develop.matchExposure",
+            "dialog.matchLook",
             "develop.updateProcess",
             "dialog.createPreset",
             "---",

@@ -40,6 +40,7 @@ pub mod library_open;
 pub mod lightroom_import;
 pub mod links;
 pub mod loupe_timing;
+mod match_look;
 pub mod menus;
 mod missing_sweep;
 pub mod motion;
@@ -757,6 +758,8 @@ pub struct Caches {
     pub faces_epoch: u64,
     /// The Suggest Tags dialog: its list and what is ticked.
     pub suggest_tags: suggest_tags::Ui,
+    /// The Match Look to Hero dialog's note.
+    pub match_look: match_look::Ui,
     /// Face model downloads the user started, followed until installed (see `panels::faces::pump`).
     pub faces_dl_watch: Vec<String>,
     /// Whether the background face indexer is running, how many faces it has embedded, how many photos are left, and
