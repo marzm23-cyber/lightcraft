@@ -4,7 +4,7 @@
 
 ## What was wrong
 
-The dashed lines between the slides of an IG carousel were drawn with the frame, before the photos. A photo laid across the carousel is opaque and sits on top of the frame, so it hid every seam it covered. A small photo, or an empty carousel, still showed them; that is why they seemed to come and go. Export was never affected: it slices the frame by slide width, not by what is painted.
+The dashed lines between the slides of an IG carousel were drawn with the frame, before the photos. A photo laid across the carousel is opaque and sits on top of the frame, so it hid every seam it covered. A small photo, or an empty carousel, still showed them; that is why they seemed to come and go. Export does not use what is painted, and this change does not touch it.
 
 ## What works now
 
