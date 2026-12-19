@@ -1069,7 +1069,9 @@ pub const CAPTURED_OWNED: &[&str] = &["exif:DateTimeOriginal", "photoshop:DateCr
 /// [`sidecar_contents`] for a test of licensing ownership: `fresh` merged into the packet at `path`.
 #[cfg(test)]
 pub(crate) fn merge_for_test(path: &Path, fresh: String, licensing_owned: bool) -> String {
-    sidecar_contents(path, fresh, "t", false, false, licensing_owned, &ProfileAtSave { known: true, at_read: None, luts: &[] }).map(|(data, _, _)| data).unwrap_or_default()
+    sidecar_contents(path, fresh, "t", false, false, licensing_owned, &ProfileAtSave { known: true, at_read: None, luts: &[] })
+        .map(|(data, _, _)| data)
+        .unwrap_or_default()
 }
 
 /// What a sidecar save knows of the photo's profile, to tell whether the profile reference (`crs:Look`) in the existing
@@ -2364,8 +2366,16 @@ mod tests {
         std::fs::write(&path, &old).unwrap();
         let fresh = lightcraft_meta::write_xmp_lc(&lightcraft_meta::Metadata { rating: Some(3), ..Default::default() }, &[("settings", "{}")]);
         assert!(
-            super::sidecar_contents(&path, fresh, "t", false, false, false, &super::ProfileAtSave { known: true, at_read: Some("lc.color"), luts: &[] })
-                .is_err()
+            super::sidecar_contents(
+                &path,
+                fresh,
+                "t",
+                false,
+                false,
+                false,
+                &super::ProfileAtSave { known: true, at_read: Some("lc.color"), luts: &[] }
+            )
+            .is_err()
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no backup was made");
@@ -2411,8 +2421,16 @@ mod tests {
         std::fs::write(&path, &old).unwrap();
         let fresh = lightcraft_meta::write_xmp_lc(&lightcraft_meta::Metadata { rating: Some(3), ..Default::default() }, &[("settings", "{}")]);
         assert!(
-            super::sidecar_contents(&path, fresh, "t", false, false, false, &super::ProfileAtSave { known: true, at_read: Some("lc.color"), luts: &[] })
-                .is_err()
+            super::sidecar_contents(
+                &path,
+                fresh,
+                "t",
+                false,
+                false,
+                false,
+                &super::ProfileAtSave { known: true, at_read: Some("lc.color"), luts: &[] }
+            )
+            .is_err()
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no backup was made");
