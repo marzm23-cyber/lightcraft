@@ -6,6 +6,7 @@ mod alt_preview;
 mod appearance;
 mod auto_wb_toast;
 mod before_after;
+mod board;
 mod browse_active;
 mod bursts;
 mod button;

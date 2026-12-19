@@ -821,6 +821,44 @@ impl Session {
         Ok(())
     }
 
+    /// The library's boards: `boards.json` (hostile input; a damaged file is set aside as `boards.json.corrupt-<time>`
+    /// by [`SettingsLoad::read`], entries that are not valid are left out with a warning).
+    fn load_boards(&mut self, files: &mut dyn Store, settings: &mut SettingsLoad) {
+        use crate::board::{BoardsFile, FILE};
+        self.boards = crate::board::Boards::default();
+        if !matches!(files.read(FILE), Ok(Some(_)) | Err(_)) {
+            return;
+        }
+        let Some(file) = settings.read::<BoardsFile>(files, FILE) else { return };
+        let (boards, dropped) = crate::board::Boards::load(file);
+        if dropped > 0 {
+            settings.set_aside(files, FILE, &format!("{dropped} board(s), frame(s) or photo(s) in it aren't valid and were left out"));
+        }
+        self.boards = boards;
+    }
+
+    /// Whether the boards can be saved: not when `boards.json` couldn't be read at open (it is never overwritten then).
+    pub fn boards_writable(&self) -> Result<()> {
+        if self.library.as_ref().is_some_and(|l| l.blocked.contains(&crate::board::FILE)) {
+            return Err(EngineError::Other(format!(
+                "{0} couldn't be read when the library opened, so it isn't overwritten; reopen the library to change boards",
+                crate::board::FILE
+            )));
+        }
+        Ok(())
+    }
+
+    /// Save the boards (`boards.json`, atomically; no-op for in-memory sessions). A failed write leaves the change in
+    /// memory and is tried again by the next one.
+    pub fn save_boards(&mut self) -> Result<()> {
+        self.boards_writable()?;
+        let bytes = self.boards.to_file();
+        let Some(lib) = self.library.as_mut() else { return Ok(()) };
+        let written = lib.files.write_atomic(crate::board::FILE, &bytes).map_err(|e| format!("boards: {e}"));
+        self.boards.dirty = written.is_err();
+        written.map_err(EngineError::NotSaved)
+    }
+
     /// Take over what the thumbnail cache wrote under its name of before (`.jpg` files, which
     /// photo galleries took for the person's photos: issues #610, #1066), once for a cache
     /// folder that was not made or tidied by this build yet. On a thread of its own, with a row
@@ -1111,6 +1149,7 @@ impl Session {
         self.forget_local_days = prefs.forget_local_days.unwrap_or(lightcraft_catalog::DEFAULT_FORGET_DAYS);
         self.hold_view = prefs.hold_view;
         self.load_locations(files.as_mut(), &mut settings, prefs.saved_locations);
+        self.load_boards(files.as_mut(), &mut settings);
         // (only ids of this library's photos: the file may be older than the catalog)
         let owned = |ids: &[serde_json::Value]| {
             ids.iter().filter_map(serde_json::Value::as_u64).map(lightcraft_catalog::PhotoId).filter(|id| self.catalog.photo(*id).is_some()).collect()

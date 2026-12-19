@@ -876,6 +876,12 @@ pub struct UiState {
     /// The Map module's state (viewport center, zoom, provider, locked, filters).
     #[serde(default)]
     pub map: MapUi,
+    /// The Board view's pan, zoom, selection and drag (not saved).
+    #[serde(skip)]
+    pub board: crate::panels::board::BoardUi,
+    /// Where the Board view's canvas was drawn last, for its zoom buttons.
+    #[serde(skip)]
+    pub board_canvas: Option<egui::Rect>,
 }
 
 /// How many panel toggles [`UiState::toggle_return`] remembers (pressing I and K in turn would grow it without end).
@@ -1194,6 +1200,8 @@ impl Default for UiState {
             dialog: None,
             print: Default::default(),
             map: MapUi::default(),
+            board: Default::default(),
+            board_canvas: None,
         }
     }
 }

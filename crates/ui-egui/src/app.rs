@@ -453,6 +453,12 @@ impl LightcraftApp {
     }
 
     fn run_command(&mut self, id: &str, params: Value) -> Result<Value, CommandError> {
+        // in the Board view Undo and Redo go back and forward over the board's own changes
+        let id = match id {
+            "edit.undo" if self.ui.view == state::ViewMode::Board => "board.undo",
+            "edit.redo" if self.ui.view == state::ViewMode::Board => "board.redo",
+            _ => id,
+        };
         if let Some(r) = menus::run_ui_command(self, id, &params) {
             // a panel this command showed drops Hide All Panels' snapshot at once, so a batch that
             // shows and closes a panel within one frame doesn't leave it stale

@@ -2,6 +2,7 @@
 
 pub mod activity;
 pub mod aidefringe;
+pub mod board;
 pub mod bottombar;
 pub mod bursts;
 pub mod chips;
