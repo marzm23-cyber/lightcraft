@@ -188,7 +188,11 @@ pub fn check_curve(points: &[[f32; 2]]) -> Result<(), String> {
 
 /// Grey values of an interleaved 16-bit RGB picture (Rec. 709 weights on the encoded values).
 pub fn gray_from_rgb16(rgb: &[u16]) -> Vec<u16> {
-    rgb.chunks_exact(3).map(|p| to_u16((0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2])) / 65535.0)).collect()
+    rgb.as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| to_u16((0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2])) / 65535.0))
+        .collect()
 }
 
 /// Grey values of an 8-bit RGBA picture.
