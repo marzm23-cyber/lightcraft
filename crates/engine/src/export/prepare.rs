@@ -24,12 +24,33 @@ pub struct Exported {
 
 /// Output size of photo `p` under `o` (its cropped full size when `o.resize` is `None`).
 pub fn output_size(p: &lightcraft_catalog::Photo, o: &ExportOptions) -> (usize, usize) {
+    let (w, h) = render_size(p, o);
+    match o.border.as_ref().filter(|b| b.is_active()) {
+        Some(b) => b.canvas_size(o.track, o.ppi, (w, h)),
+        None => (w, h),
+    }
+}
+
+/// Where photo `p` and its border go in the file `o` makes (the export dialog's preview); `None`
+/// without a border.
+pub fn border_layout(p: &lightcraft_catalog::Photo, o: &ExportOptions) -> Option<super::BorderLayout> {
+    let b = o.border.as_ref().filter(|b| b.is_active())?;
+    Some(b.layout(o.track, o.ppi, render_size(p, o)))
+}
+
+/// The size photo `p` is rendered at: [`output_size`] without the border. A border that fits the
+/// photo inside a fixed canvas decides the size itself.
+fn render_size(p: &lightcraft_catalog::Photo, o: &ExportOptions) -> (usize, usize) {
     let (w, h) = lightcraft_pipeline::native_output_size(p.width.max(1) as usize, p.height.max(1) as usize, &p.develop);
     // whole pixels first: a crop's float noise (5999.999… for 6000) must not decide a half-pixel tie
     let (w, h) = (w.round().max(1.0), h.round().max(1.0));
-    match &o.resize {
+    let size = match &o.resize {
         Some(r) => r.apply(w, h),
         None => (w as usize, h as usize),
+    };
+    match o.border.as_ref().filter(|b| b.is_active()) {
+        Some(b) => b.photo_size(o.track, o.ppi, size),
+        None => size,
     }
 }
 
@@ -275,7 +296,7 @@ fn prepare_guarded(
     };
     let (full_px, long) = ((p.width as usize).saturating_mul(p.height as usize), p.width.max(p.height) as usize);
     let (work, weight) = if o.format.is_rendered() {
-        let (w, h) = output_size(p, o);
+        let (w, h) = render_size(p, o);
         let (nw, nh) = lightcraft_pipeline::native_output_size(p.width.max(1) as usize, p.height.max(1) as usize, &p.develop);
         let native_px = (nw.round().max(1.0) * nh.round().max(1.0)) as usize;
         let label = p.file_name.clone();
@@ -418,11 +439,15 @@ impl PreparedExport {
                     }
                     None => encode_rendered(&r, &opts, meta.as_ref())?,
                 };
+                let (width, height) = match opts.border.as_ref().filter(|b| b.is_active()) {
+                    Some(b) => b.canvas_size(opts.track, opts.ppi, (r.image.width, r.image.height)),
+                    None => (r.image.width, r.image.height),
+                };
                 Ok(Exported {
                     file_name,
                     bytes,
-                    width: r.image.width,
-                    height: r.image.height,
+                    width,
+                    height,
                     sidecars: Vec::new(),
                     gpu_fallback,
                     location_removed: locations_unknown.map(str::to_string),

@@ -187,12 +187,16 @@ fn encode_jpeg_with_limit(o: &ExportOptions, jpeg: impl Fn(u8) -> lightcraft_cod
 /// Output sharpening and the watermark on an 8-bit render in `o.effective_space()`: the render itself when
 /// there is neither (a copy is ~100 MB at 24 MP).
 fn finish_8bit<'a>(img: &'a Rgba8, o: &ExportOptions) -> Cow<'a, Rgba8> {
-    if o.watermark.is_none() && !sharpens(img.width, img.height, o.sharpen) {
+    let border = o.border.as_ref().filter(|b| b.is_active());
+    if o.watermark.is_none() && border.is_none() && !sharpens(img.width, img.height, o.sharpen) {
         return Cow::Borrowed(img);
     }
     let mut img = img.clone();
     output_sharpen(&mut img, o.sharpen, o.sharpen_amount);
     let space = o.effective_space();
+    if let Some(b) = border {
+        img = b.apply(o.track, o.ppi, &img, space);
+    }
     if let Some(wm) = &o.watermark {
         let wm = Watermark { color: srgb8_in(space, wm.color), target: Some(space), ..wm.clone() };
         draw_watermark(&mut img, &wm);
@@ -202,11 +206,15 @@ fn finish_8bit<'a>(img: &'a Rgba8, o: &ExportOptions) -> Cow<'a, Rgba8> {
 
 /// Output sharpening and the watermark on a high-bit-depth render (the render itself when there is neither).
 fn finish_deep<'a>(img: &'a DeepImage, o: &ExportOptions) -> Cow<'a, DeepImage> {
-    if o.watermark.is_none() && !sharpens(img.width, img.height, o.sharpen) {
+    let border = o.border.as_ref().filter(|b| b.is_active());
+    if o.watermark.is_none() && border.is_none() && !sharpens(img.width, img.height, o.sharpen) {
         return Cow::Borrowed(img);
     }
     let mut img = img.clone();
     output_sharpen_deep(&mut img, o.sharpen, o.sharpen_amount);
+    if let Some(b) = border {
+        img = b.apply_deep(o.track, o.ppi, &img);
+    }
     if let Some(wm) = &o.watermark {
         let wm = Watermark { color: srgb8_in(img.space, wm.color), target: Some(img.space), ..wm.clone() };
         draw_watermark_deep(&mut img, &wm);

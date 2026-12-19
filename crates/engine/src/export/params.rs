@@ -1,3 +1,4 @@
+use super::border::{Border, Track};
 use super::options::{
     Conflict, DestinationMode, ExportFormat, HdrCurve, MetadataPolicy, Resize, ResizeMode, RightsOverride, SharpenAmount, SharpenFor,
 };
@@ -37,13 +38,15 @@ impl Default for ExportOptions {
             add_to_photos: false,
             photos_album: String::new(),
             hdr_transfer: HdrCurve::Pq,
+            track: Track::Digital,
+            border: None,
         }
     }
 }
 
 /// The `app.export` params that are not export options: which photos, where to, a preset to start
 /// from, and the desktop app's background flag.
-pub const TARGET_PARAMS: &[&str] = &["id", "ids", "path", "dir", "preset", "background"];
+pub const TARGET_PARAMS: &[&str] = &["id", "ids", "path", "dir", "preset", "presets", "background"];
 
 /// The export option params [`ExportOptions::from_json`] reads (and [`ExportOptions::to_json`] writes).
 pub const OPTION_PARAMS: &[&str] = &[
@@ -83,6 +86,8 @@ pub const OPTION_PARAMS: &[&str] = &[
     "addToPhotos",
     "photosAlbum",
     "hdrTransfer",
+    "track",
+    "border",
 ];
 
 /// Why an export can't add its files to Apple Photos on this platform (`None`: it can, when the
@@ -350,7 +355,20 @@ impl ExportOptions {
                     }
                 }
                 "watermark" => Self::validate_watermark(cmd, v)?,
+                "track" => parses(k, v, |s| Track::parse(s).is_some(), &["digital", "print"])?,
+                "border" => {
+                    Self::validate_border(cmd, p, v)?;
+                    if format.is_some_and(|f| !f.is_rendered()) {
+                        return Err(bad("`border` needs a format that renders pixels, not original or dng".into()));
+                    }
+                }
                 "rights" => Self::validate_rights(cmd, v)?,
+                "presets" => {
+                    let ok = v.as_array().is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(|s| !s.trim().is_empty())));
+                    if !ok {
+                        return Err(bad(format!("`{k}` must be a list of export preset names")));
+                    }
+                }
                 "id" => {
                     int(k, v, 0, i64::MAX)?;
                 }
@@ -387,6 +405,18 @@ impl ExportOptions {
             }
         }
         Ok(())
+    }
+
+    /// A `border` value: an object of [`Border`]'s keys, checked against the call's `track`.
+    pub(crate) fn validate_border(cmd: &str, p: &serde_json::Value, v: &serde_json::Value) -> crate::Result<()> {
+        let bad = |msg: String| crate::cmd::bad(cmd, msg);
+        let border: Border = serde_json::from_value(v.clone()).map_err(|e| {
+            bad(format!(
+                "`border` must be an object {{placement?: even|fit45|gallery, width?, color?: [r,g,b], keyline?, keylineColor?: [r,g,b], keylineSide?: inner|outer, canvasWidth?}}: {e}"
+            ))
+        })?;
+        let track = p.get("track").and_then(serde_json::Value::as_str).and_then(Track::parse).unwrap_or_default();
+        border.check(track).map_err(bad)
     }
 
     /// A `rights` value: an object of [`RIGHTS_PARAMS`] (issue #5067).
@@ -557,6 +587,8 @@ impl ExportOptions {
             add_to_photos: p.get("addToPhotos").and_then(Value::as_bool).unwrap_or(d.add_to_photos),
             photos_album: s("photosAlbum").map_or(d.photos_album, |a| a.trim().to_string()),
             hdr_transfer: s("hdrTransfer").and_then(HdrCurve::parse).unwrap_or(d.hdr_transfer),
+            track: s("track").and_then(Track::parse).unwrap_or(d.track),
+            border: enm::<Border>(p, "border").filter(Border::is_active).map(Box::new),
         }
     }
 

@@ -138,7 +138,7 @@ pub(super) fn num(ui: &mut egui::Ui, spec: &lightcraft_develop::ControlSpec, val
     *value != before
 }
 
-fn text(ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, hint: &str) -> egui::Response {
+pub(super) fn text(ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, hint: &str) -> egui::Response {
     // This row's label/trailing buttons are placed by egui, not the SDK Stack. FillWidth
     // would fill the enclosing SDK column again and widen the auto-sized dialog by LABEL_W
     // every frame. Mount at the actual remaining native-row rect instead.
@@ -153,7 +153,7 @@ fn text(ui: &mut egui::Ui, id: &str, label: &str, value: &mut String, hint: &str
     shown.response
 }
 
-fn button(ui: &mut egui::Ui, id: &str, label: &str, enabled: bool) -> bool {
+pub(super) fn button(ui: &mut egui::Ui, id: &str, label: &str, enabled: bool) -> bool {
     let shown = Button::new(crate::i18n::tr(label).to_owned()).id_salt(id).enabled(enabled).show(ui);
     register(format!("button:{id}"), &shown.response);
     !craft::ui::runtime::measure::active(ui.ctx()) && shown.clicked()
@@ -177,7 +177,7 @@ pub(super) fn body(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, dlg: 
     if craft::ui::runtime::measure::active(ui.ctx()) {
         ui.disable();
     }
-    let Dialog::Export { opts, full_size, resize, preset_name, limit_kb, dir, photos } = dlg else { return };
+    let Dialog::Export { opts, full_size, resize, preset_name, limit_kb, dir, recipes, photos } = dlg else { return };
     let n = photos.as_ref().map_or_else(|| app.session.selection.ids.len().max(1), |(_, ids)| ids.len());
     ui.label(egui::RichText::new(crate::i18n::tr_format!("{n} photo{}", if n == 1 { "" } else { "s" }, n = n)).color(t.text_dim));
     export_preset_row(app, ui, opts, full_size, resize, limit_kb);
@@ -187,7 +187,7 @@ pub(super) fn body(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, dlg: 
     export_quality_rows(ui, opts, limit_kb);
     if opts.format.is_rendered() {
         export_size(ui, full_size, resize, &mut opts.ppi);
-        export_output_rows(app, ui, opts, (!*full_size).then_some(*resize), photos.as_ref().map(|(_, ids)| ids.as_slice()));
+        export_output_rows(app, ui, t, opts, (!*full_size).then_some(*resize), photos.as_ref().map(|(_, ids)| ids.as_slice()));
     } else {
         // an original, or a DNG of it, still leaves its location out when this is on (and is refused
         // when its file holds one): the setting stays in view, so it can be seen and turned off
@@ -196,6 +196,7 @@ pub(super) fn body(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, dlg: 
     ui.add_space(4.0);
     export_naming_rows(ui, opts);
     export_destination_rows(app, ui, t, opts, dir);
+    super::recipes::export_recipe_rows(app, ui, t, recipes);
     export_save_preset_row(app, ui, opts, *full_size, resize, *limit_kb, preset_name);
 }
 
@@ -382,6 +383,7 @@ fn export_quality_rows(ui: &mut egui::Ui, opts: &mut ExportOptions, limit_kb: &m
 fn export_output_rows(
     app: &mut LightcraftApp,
     ui: &mut egui::Ui,
+    t: &Tokens,
     opts: &mut ExportOptions,
     resize: Option<Resize>,
     photos: Option<&[lightcraft_catalog::PhotoId]>,
@@ -408,6 +410,8 @@ fn export_output_rows(
     if !matches!(opts.metadata, M::None | M::Copyright) {
         check(ui, "check:exportRemoveLocation", "Remove location info", &mut opts.remove_location);
     }
+    let first = photos.map_or_else(|| first_export_photo(app, ui), |ids| ids.first().copied());
+    super::recipes::export_border_rows(app, ui, t, opts, first);
     export_watermark(app, ui, opts, resize, photos);
 }
 
@@ -1193,6 +1197,7 @@ mod sdk_export_tests {
         let view = HeadlessView::new();
         app.install_framework(&view.ctx);
         let mut draft = Dialog::Export {
+            recipes: Vec::new(),
             opts: Default::default(),
             full_size: false,
             resize: Resize::long_edge(1080),

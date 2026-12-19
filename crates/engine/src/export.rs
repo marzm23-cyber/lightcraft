@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::text::{TEXT_FONT as WATERMARK_FONT, cell_glyphs as watermark_cell_glyphs, faces as watermark_fonts};
 
 mod batch;
+mod border;
 mod encoding;
 mod options;
 mod params;
@@ -24,7 +25,8 @@ mod watermark;
 
 #[cfg(test)]
 use batch::run_batch_with;
-pub use batch::{export_parallelism, run_batch};
+pub use batch::{export_parallelism, run_batch, run_recipes};
+pub use border::{Border, KeylineSide, Layout as BorderLayout, Placement, Track};
 pub use encoding::{
     encode_deep, encode_gain_map_jpeg, encode_image, encode_rendered, encode_with_metadata, export_metadata, named_space, output_sharpen,
     output_sharpen_deep, removes_location, srgb8_in,
@@ -45,8 +47,8 @@ pub use place::{Disk, clean_album_name, clean_subfolder, expand_subfolder, write
 pub use prepare::{
     AfterExport, Destination, DngCompression, Exported, PreparedExport, SUBFOLDER_ALBUM_NAME_EMPTY_PART, SUBFOLDER_ALBUM_NAME_EMPTY_TO_FOLDER,
     SUBFOLDER_ALBUM_NAME_EMPTY_TO_ORIGINALS, SUBFOLDER_ALBUM_WARNINGS, SUBFOLDER_NO_ALBUM_PART, SUBFOLDER_NO_ALBUM_TO_FOLDER,
-    SUBFOLDER_NO_ALBUM_TO_ORIGINALS, export_batch, export_photo, output_size, prepare_batch, prepare_export, refresh_guards, subfolder_album_warning,
-    subfolder_album_warning_for,
+    SUBFOLDER_NO_ALBUM_TO_ORIGINALS, border_layout, export_batch, export_photo, output_size, prepare_batch, prepare_export, refresh_guards,
+    subfolder_album_warning, subfolder_album_warning_for,
 };
 #[cfg(test)]
 use prepare::{render_weight, too_big_for_memory};
@@ -127,6 +129,13 @@ pub struct ExportOptions {
     pub photos_album: String,
     /// The curve of an HDR AVIF: PQ (default) or HLG.
     pub hdr_transfer: HdrCurve,
+    /// Which kind of output this is: digital (borders in pixels) or print (margins in inches at
+    /// `ppi`). Only the unit and the placements of `border` depend on it.
+    pub track: Track,
+    /// A frame around the photo, or the photo fitted inside a 4:5 canvas ([`Border`]). It is drawn
+    /// after sharpening and before the watermark, so the output is larger than the resize setting
+    /// says (see [`output_size`]).
+    pub border: Option<Box<Border>>,
 }
 
 #[cfg(test)]

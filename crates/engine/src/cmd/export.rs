@@ -70,6 +70,50 @@ impl Session {
     }
 }
 
+impl Session {
+    /// `app.export {presets: [names]}` as one `app.export` params object per recipe, in order,
+    /// each named by its preset (`presets` becomes `preset`). `None` when the call has no `presets`.
+    /// The call's other params apply to every recipe, over the preset's own; each preset brings its
+    /// own folder and naming. Refused: `preset` beside `presets`, `path` (one file for several
+    /// recipes), an empty or repeated list, an unknown name.
+    pub fn export_recipe_runs(&self, p: &Value) -> std::result::Result<Option<Vec<(String, Value)>>, String> {
+        let Some(list) = p.get("presets").filter(|v| !v.is_null()) else { return Ok(None) };
+        let names: Vec<&str> = list
+            .as_array()
+            .ok_or("app.export: `presets` must be a list of export preset names")?
+            .iter()
+            .map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()).ok_or("app.export: `presets` must be a list of export preset names"))
+            .collect::<std::result::Result<_, _>>()?;
+        if names.is_empty() {
+            return Err("app.export: `presets` is empty: name at least one preset".into());
+        }
+        if p.get("preset").is_some_and(|v| !v.is_null()) {
+            return Err("app.export: give `preset` (one) or `presets` (several), not both".into());
+        }
+        if p.get("path").is_some_and(|v| !v.is_null()) {
+            return Err("app.export: `path` names one file; use `dir` to run several presets".into());
+        }
+        let all = self.all_export_presets();
+        let mut runs: Vec<(String, Value)> = Vec::new();
+        for name in names {
+            let (found, _) = all
+                .iter()
+                .find(|(x, _)| x.name.eq_ignore_ascii_case(name))
+                .ok_or_else(|| format!("unknown export preset `{name}` (see export.presets)"))?;
+            if runs.iter().any(|(n, _)| n.eq_ignore_ascii_case(&found.name)) {
+                return Err(format!("app.export: preset `{}` is listed twice", found.name));
+            }
+            let mut one = p.clone();
+            if let Some(o) = one.as_object_mut() {
+                o.remove("presets");
+                o.insert("preset".into(), json!(found.name));
+            }
+            runs.push((found.name.clone(), one));
+        }
+        Ok(Some(runs))
+    }
+}
+
 fn list(s: &Session) -> Value {
     Value::Array(s.all_export_presets().into_iter().map(|(p, builtin)| json!({"name": p.name, "builtin": builtin, "params": p.params})).collect())
 }

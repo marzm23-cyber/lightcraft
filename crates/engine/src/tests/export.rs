@@ -2331,3 +2331,144 @@ fn a_location_dropped_from_locations_json_keeps_exports_protected_after_reopen()
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Three 2048×1365 demo photos (what the preset tests use) in `s`.
+fn three_demo_photos(s: &mut Session) -> Vec<lightcraft_catalog::PhotoId> {
+    use lightcraft_catalog::{Op, Photo, Source};
+    (1..=3)
+        .map(|scene| {
+            let id = s.catalog.alloc_photo_id();
+            let photo = Photo::new(id, Source::Demo { scene }, &format!("LC0{scene}200.JPG"), "JPEG", 2048, 1365, "2026-09-28T09:30:00");
+            s.catalog.apply(Op::AddPhoto { photo: Box::new(photo) }).unwrap();
+            id
+        })
+        .collect()
+}
+
+/// E1: one call with several presets makes every recipe's files from every photo, each recipe in
+/// its own folder, the IG border post on a 4:5 canvas, the web JPEG at its long edge and the
+/// licensing master as a 16-bit TIFF at full size.
+#[test]
+fn presets_run_together_each_into_its_own_folder() {
+    use crate::export::{Destination, export_batch};
+    let mut s = Session::with_demo();
+    let ids = three_demo_photos(&mut s);
+    let call = json!({"presets": ["IG border post", "Web JPEG 2048", "Licensing master TIFF"], "dir": "out"});
+    let runs = s.export_recipe_runs(&call).unwrap().expect("a recipe run");
+    assert_eq!(runs.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["IG border post", "Web JPEG 2048", "Licensing master TIFF"]);
+    let to = Destination { dir: "out".into(), exact: None };
+    let mut written: Vec<(String, Vec<u8>)> = Vec::new();
+    for (name, run) in &runs {
+        let params = s.export_params(run).unwrap();
+        let o = ExportOptions::from_params(&params).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let mut write = |p: &str, b: &[u8]| {
+            written.push((p.to_string(), b.to_vec()));
+            Ok(())
+        };
+        let files = export_batch(&mut s, &ids, &o, &to, &mut write, crate::export::Disk::with_exists(&|_| false)).unwrap();
+        assert_eq!(files.len(), 3, "{name}: one file per photo");
+        let (w, h) = (files[0]["width"].as_u64().unwrap(), files[0]["height"].as_u64().unwrap());
+        match name.as_str() {
+            "IG border post" => assert_eq!((w, h), (1080, 1350), "the 4:5 canvas, whatever the photo's shape"),
+            "Web JPEG 2048" => assert_eq!((w, h), (2048, 1365)),
+            _ => assert_eq!((w, h), (2048, 1365), "full size, no border"),
+        }
+    }
+    for (folder, ext) in [("IG border post", "jpg"), ("Web JPEG 2048", "jpg"), ("Licensing master", "tif")] {
+        let n = written.iter().filter(|(p, _)| p.starts_with(&format!("out/{folder}/")) && p.ends_with(ext)).count();
+        assert_eq!(n, 3, "{folder}: {:?}", written.iter().map(|(p, _)| p).collect::<Vec<_>>());
+    }
+    // the master is 16-bit
+    let tif = written.iter().find(|(p, _)| p.ends_with(".tif")).unwrap();
+    let d = lightcraft_codecs::decode(&tif.1, Default::default()).unwrap();
+    assert_eq!(d.bit_depth, 16);
+}
+
+/// E1: the file's border is where the dialog's preview says (`border_layout`), to the pixel.
+#[test]
+fn a_border_is_where_the_layout_puts_it() {
+    use crate::export::{border_layout, output_size};
+    let mut s = Session::with_demo();
+    let id = three_demo_photos(&mut s)[0];
+    let photo = s.catalog.photo(id).unwrap().clone();
+    let params = json!({
+        "format": "png", "longEdge": 600, "track": "digital",
+        "border": {"placement": "even", "width": 20, "color": [255, 0, 255], "keyline": 3, "keylineColor": [0, 0, 255], "keylineSide": "inner"}
+    });
+    let o = ExportOptions::from_params(&params).unwrap();
+    let lay = border_layout(&photo, &o).expect("a border");
+    assert_eq!(lay.canvas, output_size(&photo, &o));
+    let e = export_photo(&mut s, id, &o, 1).unwrap();
+    assert_eq!((e.width, e.height), lay.canvas, "the size reported is the layout's");
+    let img = lightcraft_codecs::decode(&e.bytes, Default::default()).unwrap().to_srgb8();
+    assert_eq!((img.width, img.height), lay.canvas, "and the file's");
+    let near = |p: [u8; 4], c: [u8; 3]| (0..3).all(|i| p[i].abs_diff(c[i]) <= 1);
+    let (border, key) = ([255, 0, 255], [0, 0, 255]);
+    let y = lay.canvas.1 / 2;
+    let (ox, oy) = lay.origin;
+    assert_eq!(lay.photo.0 + 2 * 23, lay.canvas.0);
+    for x in [0, 10, 19] {
+        assert!(near(img.get(x, y), border), "x {x}: {:?}", img.get(x, y));
+    }
+    for x in [20, 21, 22] {
+        assert!(near(img.get(x, y), key), "x {x}: {:?}", img.get(x, y));
+    }
+    assert!(!near(img.get(ox, y), key) && !near(img.get(ox, y), border), "the photo starts at {ox}");
+    assert!(!near(img.get(ox + lay.photo.0 - 1, y), key), "and ends before the keyline");
+    assert!(near(img.get(ox + lay.photo.0, y), key) && near(img.get(ox + lay.photo.0 + 2, y), key));
+    assert!(near(img.get(ox + lay.photo.0 + 3, y), border));
+    assert!(near(img.get(lay.canvas.0 / 2, oy - 1), key) && near(img.get(lay.canvas.0 / 2, 0), border));
+    assert!(near(img.get(img.width - 1, img.height - 1), border));
+}
+
+/// E1: a recipe with a border saves, lists and loads back as the same options, and a border that
+/// can't be made is refused rather than ignored.
+#[test]
+fn border_recipes_save_reload_and_bad_ones_are_refused() {
+    let mut s = Session::with_demo();
+    let params = json!({
+        "format": "tiff", "track": "print", "ppi": 300, "longEdge": 0, "bitDepth": 16,
+        "border": {"placement": "gallery", "width": 0.5, "color": [250, 248, 240], "keyline": 0.02, "keylineColor": [20, 20, 20], "keylineSide": "outer"}
+    });
+    s.execute("export.savePreset", &json!({"name": "My gallery print", "params": params})).unwrap();
+    let back = s.export_params(&json!({"preset": "My gallery print"})).unwrap();
+    assert_eq!(ExportOptions::from_json(&params), ExportOptions::from_json(&back));
+    let o = ExportOptions::from_params(&back).unwrap();
+    assert_eq!(o.border.as_ref().map(|b| b.placement), Some(crate::export::Placement::Gallery));
+    assert_eq!(o.track, crate::export::Track::Print);
+    // to_json and from_json agree
+    assert_eq!(ExportOptions::from_json(&o.to_json()), o);
+    let err = |p: serde_json::Value| ExportOptions::from_params(&p).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(err(json!({"border": {"placement": "gallery", "width": 5}})).contains("print"), "gallery is for the print track");
+    assert!(err(json!({"track": "print", "border": {"placement": "fit45"}})).contains("digital"));
+    assert!(err(json!({"border": {"width": -1}})).contains("border.width"));
+    assert!(err(json!({"border": {"colour": [1, 2, 3]}})).contains("border"), "an unknown key is an error");
+    assert!(err(json!({"format": "original", "border": {"width": 5}})).contains("renders pixels"));
+    assert!(err(json!({"track": "paper"})).contains("track"));
+    // several presets: a bad list is refused before anything runs
+    for bad in [json!({"presets": []}), json!({"presets": ["Nope"]}), json!({"presets": ["Web JPEG 2048", "web jpeg 2048"]})] {
+        assert!(s.export_recipe_runs(&bad).is_err(), "{bad}");
+    }
+    assert!(s.export_recipe_runs(&json!({"presets": ["Web JPEG 2048"], "preset": "DNG"})).is_err());
+    assert!(s.export_recipe_runs(&json!({"presets": ["Web JPEG 2048"], "path": "a.jpg"})).is_err());
+    assert!(s.export_recipe_runs(&json!({"dir": "x"})).unwrap().is_none());
+}
+
+/// E1: every built-in preset (the recipes too) is a valid `app.export` call.
+#[test]
+fn the_built_in_recipes_validate_and_have_their_own_folders() {
+    let names = ["IG border post", "Web JPEG 2048", "Licensing master TIFF", "Print TIFF 300 DPI"];
+    let all = crate::export::builtin_presets();
+    let mut folders = Vec::new();
+    for n in names {
+        let p = all.iter().find(|p| p.name == n).unwrap_or_else(|| panic!("no built-in preset {n}"));
+        let o = ExportOptions::from_params(&p.params).unwrap_or_else(|e| panic!("{n}: {e}"));
+        assert!(!o.subfolder.is_empty(), "{n} has a folder of its own");
+        folders.push(o.subfolder);
+    }
+    folders.sort();
+    folders.dedup();
+    assert_eq!(folders.len(), names.len(), "no two recipes share a folder");
+    let print = ExportOptions::from_json(&all.iter().find(|p| p.name == "Print TIFF 300 DPI").unwrap().params);
+    assert_eq!((print.ppi, print.track, print.format), (300, crate::export::Track::Print, ExportFormat::Tiff));
+}
