@@ -1520,6 +1520,8 @@ pub(crate) fn apply_prepared(s: &mut crate::Session, mut data: CatalogImport, co
     let mut promoted = HashSet::new();
     let mut unmapped = BTreeMap::new();
     let mut preserved = 0;
+    // photos new to the library whose XMP sidecar gave settings that the catalog's own then replaced
+    let mut catalog_over_sidecar = 0;
     // Library photos in Recently Deleted that a catalog photo matched: they stay there (only an
     // import of the files themselves brings a photo back, see `OnDeleted`), and the report says so.
     let mut in_trash = HashSet::new();
@@ -1649,12 +1651,15 @@ pub(crate) fn apply_prepared(s: &mut crate::Session, mut data: CatalogImport, co
         offline_import_defaults(s, &mut p, offline && src.untouched);
         ids.insert(src.source_id, p.id);
         index.photos.insert(identity(&data, src), p.id.0);
-        let keep_develop = existing_id.is_some() && p.edited.is_some() && !update_existing;
+        // a photo this run just added from its file has only the file's (XMP sidecar) settings so far, not an
+        // edit of the user's own: the catalog's settings win over them
+        let just_added = existing_id.is_some_and(|id| just_imported.contains(&id));
+        let keep_develop = existing_id.is_some() && !just_added && p.edited.is_some() && !update_existing;
         let previous_develop = (p.develop.clone(), p.edited.clone());
         if keep_develop {
             preserved += 1;
         }
-        if existing_id.is_some_and(|id| !just_imported.contains(&id)) && update_existing && src.untouched {
+        if existing_id.is_some() && !just_added && update_existing && src.untouched {
             // the catalog's settings replace the photo's, and an untouched photo's are a file import's (one
             // this run just added already has them, its XMP sidecar's settings included)
             p.develop = file_import_look(&p);
@@ -1704,6 +1709,7 @@ pub(crate) fn apply_prepared(s: &mut crate::Session, mut data: CatalogImport, co
             ) {
                 Ok((partial, _)) if src.untouched => untouched_crop(&mut p, &partial, &now),
                 Ok((partial, unknown)) => {
+                    catalog_over_sidecar += usize::from(just_added && p.edited.is_some());
                     p.develop = Arc::new(lightcraft_develop::apply_partial(&p.develop, &partial, 1.0));
                     p.edited = Some(now.clone());
                     if !unknown.is_empty() {
@@ -1768,7 +1774,7 @@ pub(crate) fn apply_prepared(s: &mut crate::Session, mut data: CatalogImport, co
     }
     s.merge_undo(s.undo.len().saturating_sub(undo0), "Import Lightroom Catalog");
     Ok(AppliedImport {
-        report: json!({"source":data.source,"photos":ids.len(),"imported":imported,"library":s.library.as_ref().filter(|l| l.on_disk).map(|l| l.dir.to_string_lossy()),"collections":album_count,"preservedExistingEdits":preserved,"inRecentlyDeleted":in_trash.len(),"missing":missing,"failed":files.failed,"warnings":warnings,"skipped":data.skipped,"unmapped":unmapped,"archive":archive_path,"mapping":ids}),
+        report: json!({"source":data.source,"photos":ids.len(),"imported":imported,"library":s.library.as_ref().filter(|l| l.on_disk).map(|l| l.dir.to_string_lossy()),"collections":album_count,"preservedExistingEdits":preserved,"catalogOverSidecar":catalog_over_sidecar,"inRecentlyDeleted":in_trash.len(),"missing":missing,"failed":files.failed,"warnings":warnings,"skipped":data.skipped,"unmapped":unmapped,"archive":archive_path,"mapping":ids}),
         index: index.clone(),
     })
 }

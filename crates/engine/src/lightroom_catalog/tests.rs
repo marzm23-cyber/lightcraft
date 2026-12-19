@@ -540,6 +540,38 @@ fn update_existing_keeps_what_the_sidecar_gave_an_original_this_import_added() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+/// A touched photo's catalog settings win over its XMP sidecar's, and the report says so.
+#[test]
+fn the_catalog_wins_over_the_sidecar_and_the_report_counts_it() {
+    use SqlValue::{Integer as I, Null as N, Text as T};
+    let dir = std::env::temp_dir().join(format!("lightcraft-lrcat-catalog-over-sidecar-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("Photos")).unwrap();
+    std::fs::write(dir.join("Photos/test.ARW"), b"original").unwrap();
+    std::fs::write(
+        dir.join("Photos/test.xmp"),
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Exposure2012="+1.00"/>
+</rdf:RDF></x:xmpmeta>"#,
+    )
+    .unwrap();
+    let mut tables = one_row(photo_tables((dir.to_str().unwrap(), "")));
+    tables.push((
+        "Adobe_imageDevelopSettings",
+        "id_local INTEGER PRIMARY KEY, image, text, hasDevelopAdjustmentsEx",
+        vec![vec![N, I(1), T("s = { Exposure2012 = 0.5 }".into()), I(1)]],
+    ));
+    let source = dir.join("source.lrcat");
+    std::fs::write(&source, native_catalog_rows(&tables, None)).unwrap();
+    let mut s = crate::Session::new();
+    s.media.file_probe = Some(Arc::new(|_| Ok(crate::media::ProbeInfo { format: "ARW".into(), width: 20, height: 10, ..Default::default() })));
+    let mut job = crate::lightroom_job::LightroomJob::new(&mut s, source.clone(), false).unwrap();
+    let prepared = job.prepare(&AtomicBool::new(false)).unwrap();
+    let r = crate::lightroom_job::commit_prepared(&mut s, prepared).unwrap().report;
+    assert_eq!(s.catalog.photos().next().unwrap().develop.light.exposure, 0.5, "the catalog's Exposure, not the sidecar's: {r}");
+    assert_eq!(r["catalogOverSidecar"], 1, "{r}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
 /// A library photo at `path`, already committed.
 fn library_photo(s: &mut crate::Session, path: &str, edit: impl FnOnce(&mut Photo)) -> PhotoId {
     let id = s.catalog.alloc_photo_id();
