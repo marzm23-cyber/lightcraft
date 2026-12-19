@@ -406,7 +406,9 @@ pub fn commit_prepared(s: &mut Session, opts: &ImportOptions, now: &str, prepare
                         warning
                     }));
                 }
-                if let Some(mp) = opts.metadata_preset.as_ref().and_then(|n| s.metadata_presets.iter().find(|m| m.name.eq_ignore_ascii_case(n))) {
+                if let Some(mp) =
+                    opts.metadata_preset.as_ref().and_then(|n| s.all_metadata_presets().into_iter().find(|m| m.name.eq_ignore_ascii_case(n)))
+                {
                     crate::cmd::metadata::apply_to(&mut p.meta, &mp.fields);
                 }
                 for k in &opts.keywords {

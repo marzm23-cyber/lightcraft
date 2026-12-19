@@ -950,7 +950,7 @@ pub(crate) fn expanded(app: &LightcraftApp, name: &str) -> Option<Vec<MenuNode>>
             let sel = !app.session.selection.ids.is_empty() || has;
             let mut v: Vec<MenuNode> = app
                 .session
-                .metadata_presets
+                .all_metadata_presets()
                 .iter()
                 .map(|m| item("metadata.applyPreset", json!({"name": m.name}), m.name.clone(), None, sel, None))
                 .collect();

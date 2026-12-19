@@ -8,7 +8,8 @@ use serde_json::{Map, Value, json};
 use super::{CommandSpec, always, bad, cmd, str_param};
 use crate::{Result, Session};
 
-/// The fields a metadata preset can hold (photo.setMeta names).
+/// The fields a metadata preset can hold (photo.setMeta names): the descriptive ones, then the licensing and archive
+/// ones ([`super::licensing::KEYS`]).
 pub const FIELDS: &[&str] = &[
     "title",
     "caption",
@@ -22,7 +23,69 @@ pub const FIELDS: &[&str] = &[
     "state",
     "country",
     "keywords",
+    "rightsLabel",
+    "creditLine",
+    "licensorName",
+    "licensorEmail",
+    "licensorUrl",
+    "modelRelease",
+    "propertyRelease",
+    "dataMining",
+    "sourceType",
+    "dateCertainty",
+    "objectName",
+    "dateEarliest",
+    "dateLatest",
+    "measurements",
+    "originalLocation",
+    "condition",
+    "source",
+    "accessDate",
 ];
+
+/// The presets that come with the library, after the ones saved: a saved preset of the same name replaces one.
+/// None of them sets the licensor (the photographer's own to fill in); a preset never holds an accession number.
+pub fn builtin_presets() -> Vec<MetadataPreset> {
+    let preset = |name: &str, fields: Value| MetadataPreset { name: name.to_string(), fields };
+    vec![
+        preset(
+            "My street work",
+            json!({"rightsLabel": "InC", "copyrightStatus": "copyrighted", "dataMining": "aiTrainingProhibited", "modelRelease": "none", "propertyRelease": "none"}),
+        ),
+        preset(
+            "Film scan",
+            json!({
+                "rightsLabel": "InC",
+                "copyrightStatus": "copyrighted",
+                "dataMining": "aiTrainingProhibited",
+                "sourceType": "negativeFilm",
+                "dateCertainty": "year",
+                "modelRelease": "none",
+                "propertyRelease": "none"
+            }),
+        ),
+        preset(
+            "Commission",
+            json!({"rightsLabel": "InC", "copyrightStatus": "copyrighted", "dataMining": "aiTrainingProhibited", "modelRelease": "notSet", "propertyRelease": "notSet"}),
+        ),
+    ]
+}
+
+/// Whether `name` is a preset that comes with the library and no saved preset replaces.
+pub fn is_builtin(s: &Session, name: &str) -> bool {
+    builtin_presets().iter().any(|b| b.name.eq_ignore_ascii_case(name)) && !s.metadata_presets.iter().any(|m| m.name.eq_ignore_ascii_case(name))
+}
+
+impl Session {
+    /// The saved metadata presets, then the built-in ones no saved preset replaces.
+    pub fn all_metadata_presets(&self) -> Vec<MetadataPreset> {
+        let mut all = self.metadata_presets.clone();
+        let extra: Vec<MetadataPreset> =
+            builtin_presets().into_iter().filter(|b| !self.metadata_presets.iter().any(|m| m.name.eq_ignore_ascii_case(&b.name))).collect();
+        all.extend(extra);
+        all
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MetadataPreset {
@@ -64,6 +127,10 @@ pub fn apply_to(m: &mut Meta, fields: &Value) {
             *f = t.to_string();
         }
     }
+    // (a preset holds no accession number, the one licensing field a photo can refuse)
+    if let Ok(Some(edit)) = super::licensing::LicensingEdit::from_params(fields, "metadata.applyPreset") {
+        let _ = edit.apply(m);
+    }
 }
 
 /// Refuses preset `fields` whose keywords hold a new name the library cannot take
@@ -76,7 +143,10 @@ pub fn check_keywords(s: &Session, fields: &Value, command: &str) -> Result<()> 
 }
 
 fn list(s: &Session) -> Value {
-    json!(s.metadata_presets)
+    let saved = s.metadata_presets.iter().map(|m| json!({"name": m.name, "fields": m.fields}));
+    let built_in =
+        s.all_metadata_presets().into_iter().skip(s.metadata_presets.len()).map(|m| json!({"name": m.name, "fields": m.fields, "builtIn": true}));
+    Value::Array(saved.chain(built_in).collect())
 }
 
 fn save(s: &mut Session, p: &Value) -> Result<Value> {
@@ -90,6 +160,8 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
             if let Some(v) = o.get("copyrightStatus").filter(|v| v.as_str().and_then(CopyrightStatus::parse).is_none()) {
                 return Err(bad(C, format!("copyrightStatus {v}: unknown, copyrighted or publicDomain")));
             }
+            // (the values of the licensing keys are checked as an edit of them is)
+            super::licensing::LicensingEdit::from_params(&Value::Object(o.clone()), C)?;
             Value::Object(o.clone())
         }
         Some(_) => return Err(bad(C, "`fields` must be an object")),
@@ -135,6 +207,9 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "metadata.deletePreset";
     let name = str_param(p, "name").ok_or_else(|| bad(C, "missing `name`"))?;
+    if is_builtin(s, name) {
+        return Err(bad(C, format!("`{name}` comes with the library and can't be deleted; save a preset of the same name to replace it")));
+    }
     let n = s.metadata_presets.len();
     s.metadata_presets.retain(|m| !m.name.eq_ignore_ascii_case(name));
     if s.metadata_presets.len() == n {
@@ -152,10 +227,9 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "metadata.applyPreset";
     let name = str_param(p, "name").ok_or_else(|| bad(C, "missing `name`"))?;
     let preset = s
-        .metadata_presets
-        .iter()
+        .all_metadata_presets()
+        .into_iter()
         .find(|m| m.name.eq_ignore_ascii_case(name))
-        .cloned()
         .ok_or_else(|| bad(C, format!("no metadata preset `{name}`")))?;
     let mut params = Map::new();
     for (k, v) in preset.fields.as_object().into_iter().flatten() {

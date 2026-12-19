@@ -42,6 +42,7 @@ mod lens_choice;
 mod lens_refresh;
 mod libops;
 mod library;
+mod licensing;
 mod lightroom_folder;
 mod lightroom_history;
 mod location;

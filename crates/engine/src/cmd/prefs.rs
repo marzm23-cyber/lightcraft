@@ -55,7 +55,7 @@ fn prefs(s: &mut Session, p: &Value) -> Result<Value> {
         match i.get("metadataPreset") {
             Some(Value::String(n)) if n.is_empty() || n == "none" => d.metadata_preset = None,
             Some(Value::String(n)) => {
-                if !s.metadata_presets.iter().any(|m| m.name.eq_ignore_ascii_case(n)) {
+                if !s.all_metadata_presets().iter().any(|m| m.name.eq_ignore_ascii_case(n)) {
                     return Err(bad(ID, format!("unknown metadata preset `{n}` (see metadata.presets)")));
                 }
                 d.metadata_preset = Some(n.clone());

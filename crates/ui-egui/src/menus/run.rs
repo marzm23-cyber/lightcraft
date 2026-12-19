@@ -1364,6 +1364,16 @@ fn ui_commands_6(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, p: &Val
             app.ui.settings.info_selected_photos = on;
             Ok(json!({"on": on}))
         }
+        "view.licensingPanel" => {
+            // {on?}; no params toggles. On: the Info panel shows the Licensing and archive fields.
+            let on = match p.get("on") {
+                None | Some(Value::Null) => !app.ui.settings.licensing_panel,
+                Some(Value::Bool(on)) => *on,
+                Some(v) => return Some(Err(format!("view.licensingPanel: `on` must be true or false, not {v}"))),
+            };
+            app.ui.settings.licensing_panel = on;
+            Ok(json!({"on": on}))
+        }
         "view.toolOverlay" => {
             use crate::state::ToolOverlay;
             let mode = match p.get("mode") {

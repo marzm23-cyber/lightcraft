@@ -146,12 +146,13 @@ pub(super) fn import_tab(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens)
             }
         });
     }
+    // (shown once a preset is saved, as before the built-in ones: with none saved the page keeps its layout)
     if !app.session.metadata_presets.is_empty() {
         row(ui, t, crate::i18n::tr("Metadata preset"), |ui| {
             // "" is no metadata preset, as the command takes it
             let cur = d.metadata_preset.clone().unwrap_or_default();
             let mut entries = vec![craft::ui::contract::Entry::new(String::new(), crate::i18n::tr("None").to_owned())];
-            entries.extend(app.session.metadata_presets.iter().map(|m| craft::ui::contract::Entry::new(m.name.clone(), m.name.clone())));
+            entries.extend(app.session.all_metadata_presets().iter().map(|m| craft::ui::contract::Entry::new(m.name.clone(), m.name.clone())));
             let pick = crate::widgets::select(
                 ui,
                 "combo:settingsMetaPreset",

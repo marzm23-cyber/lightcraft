@@ -186,6 +186,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("local.restoreHidden", "Show Hidden Local Locations", None, ""),
     // {on?}: the Info panel's Target Photo / Selected Photos choice (on = Selected Photos)
     ("view.infoSelectedPhotos", "Show Metadata for Selected Photos", None, ""),
+    // {on?}: the Info panel's Licensing and archive section
+    ("view.licensingPanel", "Licensing and Archive Fields", None, ""),
     ("view.fullScreenPreview", "Full Screen Preview", Some("F"), "View"),
     ("view.lightsOut", "Lights Out", Some("Shift+L"), "View"),
     ("view.enterFullScreen", "Enter Full Screen", Some("Cmd+Shift+F"), "View"),

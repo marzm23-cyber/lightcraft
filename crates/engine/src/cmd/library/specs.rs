@@ -959,7 +959,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 "Edit Info",
                 [],
                 None,
-                "{ids?, title?, caption?, altText?, extendedDescription?, copyright?, copyrightStatus?: unknown|copyrighted|publicDomain, usageTerms?, copyrightUrl?, creator?, location?, city?, state?, country?, gps?: \"lat, lon\" | [lat, lon] | null, keywords?: [..], addKeywords?: [..], removeKeywords?: [..]}",
+                "{ids?, title?, caption?, altText?, extendedDescription?, copyright?, copyrightStatus?: unknown|copyrighted|publicDomain, usageTerms?, copyrightUrl?, creator?, location?, city?, state?, country?, gps?: \"lat, lon\" | [lat, lon] | null, keywords?: [..], addKeywords?: [..], removeKeywords?: [..], licensing fields: rightsLabel?: RightsStatements.org / Creative Commons id (CNE, InC, CC-BY…; sets copyrightUrl), creditLine?, licensorName?, licensorEmail?, licensorUrl?, modelRelease?, propertyRelease?: notSet|none|notApplicable|unlimited|limited, dataMining?: unset|unspecified|allowed|aiTrainingProhibited|genAiTrainingProhibited|prohibited, sourceType?: auto|digitalCapture|negativeFilm|positiveFilm|print, accession? (never changes once set), dateCertainty?: unset|exact|month|year|circa|decade|unknown, objectName?, dateEarliest?, dateLatest?, measurements?, originalLocation?, condition?, source?, accessDate?}",
                 has_selection,
                 |s, p| {
                     let strs = |k: &str| {
@@ -995,11 +995,15 @@ pub fn specs() -> Vec<CommandSpec> {
                         .map(|k| lightcraft_catalog::keywords::clean(&k))
                         .filter_map(|k| s.catalog.check_keyword_name(&k).err().map(|e| (k, e.to_string())))
                         .collect();
+                    let licensing = crate::cmd::licensing::LicensingEdit::from_params(p, "photo.setMeta")?;
                     let mut ops = Vec::new();
                     let mut owned = Vec::new();
                     for id in targets {
                         let Some(ph) = s.catalog.photo(id) else { continue };
                         let mut m = ph.meta.clone();
+                        if let Some(edit) = &licensing {
+                            edit.apply(&mut m).map_err(|e| bad("photo.setMeta", e))?;
+                        }
                         if let Some(g) = gps {
                             m.gps = g;
                             // the position typed in is LightCraft's: its sidecar follows it, cleared too
