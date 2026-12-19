@@ -145,7 +145,7 @@ LightCraft since the earlier import. This reset doesn't re-read the photo's XMP 
 gave the photo when it was first imported are replaced too (the sidecar's metadata is kept). A photo the same import
 has just added from its file is not reset, so it keeps the settings its XMP sidecar gave it. The unmapped fields of
 an untouched photo's catalog settings are not reported. For a photo Lightroom has edited, the catalog's settings win over
-those its XMP sidecar gave the photo when this import added it; the report's `catalogOverSidecar` counts those photos. Supported sliders, curves and supported
+those its XMP sidecar gave the photo when this import added it; the report's `catalogOverSidecar` counts those photos. Heal and clone spots in a catalog's develop settings (the `RetouchInfo` tables) come in as spots: mode, centre, size, opacity and an explicit source. Supported sliders, curves and supported
 mask structures remain editable, but this is approximate rendering: camera profiles, Adobe AI
 models, some masking/retouch fields and process-version algorithms are not reproduced. Unmapped
 fields of an edited photo are reported. Lightroom's `ProcessVersion` is not mapped: newly imported photos are on

@@ -56,7 +56,7 @@ fn deferred_compound_numbers_do_not_become_coordinates() {
     assert_eq!(partial["masks"][1]["components"].as_array().unwrap().len(), 1);
     assert_eq!(partial["masks"][2]["components"][0]["shape"]["strokes"][0]["points"], json!([{"x": 0.15, "y": 0.22}]));
     let legacy = "centerX = -999999, centerY = 0.3, radius = 0.01";
-    assert!(legacy_spot(legacy, 1.5).is_none());
+    assert!(legacy_spot(&XmpValue::Text(legacy.into()), 1.5).is_none());
 }
 
 #[test]

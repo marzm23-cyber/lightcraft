@@ -388,11 +388,20 @@ fn spot(item: &XmpValue, aspect: f64) -> Result<Value, String> {
 
 /// One `RetouchInfo` line (`centerX = 0.5, centerY = 0.5, radius = 0.01, sourceState = …,
 /// sourceX = …, sourceY = …, spotType = heal`) → a spot as JSON.
-fn legacy_spot(line: &str, aspect: f64) -> Option<Value> {
+fn legacy_spot(item: &XmpValue, aspect: f64) -> Option<Value> {
     let mut kv = BTreeMap::new();
-    for part in line.split(',') {
-        if let Some((k, v)) = part.split_once('=') {
-            kv.insert(k.trim().to_string(), v.trim().to_string());
+    if let XmpValue::Struct(fields) = item {
+        // a catalog's develop settings write each spot as a table of these fields
+        for (k, v) in fields {
+            if let Some(v) = v.text() {
+                kv.insert(k.trim_start_matches("crs:").to_string(), v.to_string());
+            }
+        }
+    } else {
+        for part in item.text()?.split(',') {
+            if let Some((k, v)) = part.split_once('=') {
+                kv.insert(k.trim().to_string(), v.trim().to_string());
+            }
         }
     }
     let f = |k: &str| kv.get(k).and_then(|s| crate::crs::parse_num(s));
@@ -425,7 +434,7 @@ pub fn spots(values: &Values, aspect: f64) -> (Vec<Value>, Vec<String>) {
     if out.is_empty()
         && let Some(list) = values.get("crs:RetouchInfo")
     {
-        out.extend(list.items().iter().filter_map(XmpValue::text).filter_map(|l| legacy_spot(l, aspect)));
+        out.extend(list.items().iter().filter_map(|item| legacy_spot(item, aspect)));
     }
     skipped.sort();
     skipped.dedup();
