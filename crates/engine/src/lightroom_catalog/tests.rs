@@ -3284,3 +3284,32 @@ fn a_new_virtual_copy_does_not_inherit_its_masters_zeroed_capture_date() {
     assert_eq!(copy.captured, None, "the copy inherited the zeroed date: {r}");
     assert!(s.catalog.photos().all(|p| p.captured.as_deref() != Some(ZERO)), "{r}");
 }
+
+fn curve_of(settings: &str, target: crate::crs::Target) -> (Value, Vec<String>) {
+    mapped_settings(settings, target, 1.5, Orientation::Normal, 1.5, Orientation::Normal).unwrap()
+}
+
+#[test]
+fn catalog_point_curves_reach_the_curve_panel() {
+    use crate::crs::Target::RawAbsolute;
+    // the master 2012 curve, as Lightroom writes it: x, y pairs on 0..255
+    let (partial, unknown) =
+        curve_of(r#"s = { ProcessVersion = "11.0", ToneCurveName2012 = "Custom", ToneCurvePV2012 = {0,0,128,150,255,255} }"#, RawAbsolute);
+    let master = partial["curve"]["master"].as_array().unwrap_or_else(|| panic!("no master curve: {partial}"));
+    assert_eq!(master.len(), 3, "{partial}");
+    assert!(master[1]["y"].as_f64().unwrap() > master[1]["x"].as_f64().unwrap(), "the midpoint is lifted: {partial}");
+    assert!(!unknown.iter().any(|k| k.contains("ToneCurve")), "{unknown:?}");
+    // per-channel curves come with the master, as in a sidecar
+    let rgb = r#"s = { ProcessVersion = "11.0", ToneCurvePV2012 = {0,0,255,255}, ToneCurvePV2012Red = {0,0,128,150,255,255},
+        ToneCurvePV2012Green = {0,0,128,110,255,255}, ToneCurvePV2012Blue = {0,0,255,255} }"#;
+    let (partial, _) = curve_of(rgb, RawAbsolute);
+    assert_eq!(partial["curve"]["red"].as_array().map(Vec::len), Some(3), "{partial}");
+    assert_eq!(partial["curve"]["green"].as_array().map(Vec::len), Some(3), "{partial}");
+}
+
+#[test]
+fn catalog_older_process_curve_is_read_when_there_is_no_2012_curve() {
+    use crate::crs::Target::RawAbsolute;
+    let (partial, _) = curve_of(r#"s = { ProcessVersion = "5.7", ToneCurveName = "Custom", ToneCurve = {0,0,64,40,255,255} }"#, RawAbsolute);
+    assert_eq!(partial["curve"]["master"].as_array().map(Vec::len), Some(3), "{partial}");
+}
