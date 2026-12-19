@@ -11,6 +11,7 @@ pub(crate) mod browse;
 mod color;
 pub(crate) mod convert;
 pub mod crop_aspects;
+mod csv_export;
 mod cull;
 pub mod curves;
 pub mod dcp_profiles;
@@ -208,6 +209,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(map::specs());
         v.extend(metadata::specs());
         v.extend(licensing::specs());
+        v.extend(csv_export::specs());
         v.extend(visual_tags::specs());
         v.extend(geocode::specs());
         v.extend(filters::specs());
