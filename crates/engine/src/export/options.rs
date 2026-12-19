@@ -217,6 +217,36 @@ pub fn builtin_presets() -> Vec<ExportPreset> {
         ),
         p("Web / Portfolio", serde_json::json!({"format": "jpeg", "quality": 85, "longEdge": 2048, "colorSpace": "srgb", "metadata": "copyright"})),
         p("Full Resolution Master", serde_json::json!({"format": "jpeg", "quality": 95, "longEdge": 0, "colorSpace": "displayP3"})),
+        // Recipes for a run of several at once (`app.export {presets: [...]}`): each has its own folder
+        p(
+            "IG border post",
+            serde_json::json!({
+                "format": "jpeg", "quality": 90, "longEdge": 0, "colorSpace": "srgb", "sharpen": "screen", "subfolder": "IG border post",
+                "track": "digital",
+                "border": {"placement": "fit45", "width": 0, "color": [255, 255, 255], "canvasWidth": 1080}
+            }),
+        ),
+        p(
+            "Web JPEG 2048",
+            serde_json::json!({
+                "format": "jpeg", "quality": 85, "longEdge": 2048, "colorSpace": "srgb", "sharpen": "screen", "metadata": "copyright",
+                "subfolder": "Web JPEG 2048", "track": "digital"
+            }),
+        ),
+        p(
+            "Licensing master TIFF",
+            serde_json::json!({
+                "format": "tiff", "longEdge": 0, "colorSpace": "adobeRgb", "bitDepth": 16, "tiffCompression": "zip", "metadata": "all",
+                "subfolder": "Licensing master", "track": "digital"
+            }),
+        ),
+        p(
+            "Print TIFF 300 DPI",
+            serde_json::json!({
+                "format": "tiff", "longEdge": 0, "colorSpace": "adobeRgb", "bitDepth": 16, "tiffCompression": "zip", "ppi": 300,
+                "metadata": "all", "subfolder": "Print TIFF", "track": "print"
+            }),
+        ),
     ]
 }
 

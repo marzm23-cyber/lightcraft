@@ -286,6 +286,9 @@ pub enum Dialog {
         preset_name: String,
         limit_kb: u32,
         dir: String,
+        /// Presets ticked to run together in one pass; the other settings are then not used.
+        #[serde(default)]
+        recipes: Vec<String>,
         /// Library and selected photos captured before checking a previous export folder.
         #[serde(skip)]
         photos: Option<(u64, Vec<lightcraft_catalog::PhotoId>)>,

@@ -32,6 +32,39 @@ pub fn run_batch(
     run_batch_with(items, &mut Placer::new(o, to, write, disk, stop_on_error), progress, lanes)
 }
 
+/// Run the recipes of [`crate::Session::export_recipe_runs`] one after another with `run` (one
+/// `app.export` call each). A recipe that fails is reported under its name and the others still
+/// run; the call fails only when every recipe did. Returns `{recipes: [{preset, result | error}],
+/// files}`, `files` holding every recipe's files, each marked with its `preset`.
+pub fn run_recipes(
+    runs: Vec<(String, serde_json::Value)>,
+    mut run: impl FnMut(&serde_json::Value) -> Result<serde_json::Value, String>,
+) -> Result<serde_json::Value, String> {
+    let (mut recipes, mut files, mut first_error) = (Vec::new(), Vec::new(), None);
+    for (name, params) in runs {
+        match run(&params) {
+            Ok(result) => {
+                for f in result.get("files").and_then(serde_json::Value::as_array).into_iter().flatten() {
+                    let mut f = f.clone();
+                    if let Some(o) = f.as_object_mut() {
+                        o.insert("preset".into(), name.clone().into());
+                    }
+                    files.push(f);
+                }
+                recipes.push(serde_json::json!({"preset": name, "result": result}));
+            }
+            Err(e) => {
+                first_error.get_or_insert_with(|| format!("{name}: {e}"));
+                recipes.push(serde_json::json!({"preset": name, "error": e}));
+            }
+        }
+    }
+    if let Some(e) = first_error.filter(|_| recipes.iter().all(|r| r.get("error").is_some())) {
+        return Err(if recipes.len() > 1 { format!("every recipe failed; the first: {e}") } else { e });
+    }
+    Ok(serde_json::json!({"recipes": recipes, "files": files}))
+}
+
 /// How many photos of a batch of `n` render side by side. Each render already spreads its rows
 /// over every core; the others fill the cores while it decodes, encodes or waits for the GPU.
 /// One on wasm32 (no threads).

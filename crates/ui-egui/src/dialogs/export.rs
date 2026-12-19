@@ -2,6 +2,7 @@ use self::core::{check, choice_combo, num};
 use super::{ControlSpec, LightcraftApp, Section, SettingsGroup, Tokens, Track};
 
 mod core;
+mod recipes;
 
 /// How many watermark previews for `ctx` are still rendering on their worker threads. The headless
 /// harness waits for them ([`crate::headless::Headless::busy`]): a render that lands after a test has

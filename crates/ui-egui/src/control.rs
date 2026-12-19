@@ -664,6 +664,10 @@ pub(crate) fn export_selection(app: &mut LightcraftApp) -> Vec<lightcraft_catalo
 /// (exact output file, single photo), `ids` (default: the selection, else the active photo).
 pub fn export_active(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
     use lightcraft_engine::export::{Destination, ExportOptions, export_batch};
+    // several presets: one run each, in order (`presets`)
+    if let Some(runs) = app.session.export_recipe_runs(p)? {
+        return lightcraft_engine::export::run_recipes(runs, |one| export_active(app, one));
+    }
     let p = &app.session.export_params(p)?;
     // the format follows `path` (JPEG when it names none), and `bitDepth` is checked against it
     let opts = ExportOptions::from_params(p).map_err(|e| e.to_string())?;

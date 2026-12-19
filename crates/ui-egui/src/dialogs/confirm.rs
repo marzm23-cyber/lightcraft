@@ -251,8 +251,9 @@ pub fn confirm_dialog(app: &mut LightcraftApp, dlg: &Dialog) -> Result<serde_jso
         Dialog::Print => app.run("app.print", json!({})),
         Dialog::CopySettings { groups } => app.run("develop.copy", json!({"groups": groups})),
         Dialog::PasteSettings { groups } => app.run("develop.paste", json!({"groups": groups})),
-        Dialog::Export { opts, full_size, resize, limit_kb, dir, photos, .. } => {
-            let mut p = export_dialog_params(opts, *full_size, resize, *limit_kb);
+        Dialog::Export { opts, full_size, resize, limit_kb, dir, photos, recipes, .. } => {
+            // ticked presets run in one pass in place of the dialog's own settings
+            let mut p = if recipes.is_empty() { export_dialog_params(opts, *full_size, resize, *limit_kb) } else { json!({"presets": recipes}) };
             if let Some((library, photos)) = photos {
                 if *library != app.session.library_generation() {
                     return Err(crate::i18n::tr("Another library was opened before the photos could be exported").to_string());
