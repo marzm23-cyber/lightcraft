@@ -310,6 +310,7 @@ const LAYOUT: &[(&str, &[&str])] = &[
             "@Edit Sections",
             "@Tools",
             "@Map",
+            "view.board",
             "---",
             "view.leftPanel",
             "view.rightPanel",
