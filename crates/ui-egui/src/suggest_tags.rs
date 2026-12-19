@@ -70,6 +70,8 @@ pub struct Ui {
     unread: usize,
     /// Why the last run did not give a list, or what it found.
     note: Option<String>,
+    /// The keywords typed for the selected photos, not yet added.
+    own: String,
 }
 
 /// What the engine says now.
@@ -236,6 +238,8 @@ fn setup_body(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, st: &State
 fn ready_body(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, st: &State) {
     controls(app, ui, t, st);
     ui.add_space(6.0);
+    own_tags(app, ui, t);
+    ui.add_space(6.0);
     let running = app.tasks.is_running(LABEL);
     if running {
         wrapped(ui, tr("Reading the photos…").to_owned(), t.text_dim);
@@ -247,6 +251,34 @@ fn ready_body(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, st: &State
         wrapped(ui, format!("{n} {}", tr("photos could not be read")), t.caution);
     }
     rows(app, ui, t);
+}
+
+/// A field for the user's own keywords, beside the suggestions: typed names (commas between) are added to the selected
+/// photos by `photo.setMeta`, as one undo step, the way the Keywording box adds them.
+fn own_tags(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens) {
+    heading(ui, t, "Your own tags");
+    let mut text = std::mem::take(&mut app.caches.suggest_tags.own);
+    let n = app.session.selected().len();
+    let mut go = false;
+    ui.horizontal(|ui| {
+        let field = crate::text_field::TextField::singleline("suggestTags.own", &mut text)
+            .hint(tr("Type keywords, separated by commas"))
+            .label(tr("Your own tags"))
+            .width(ui.available_width() - 70.0)
+            .show(ui);
+        go = field.ending == Some(crate::text_field::Ending::Return);
+        go |= text_button(ui, "suggestTags.addOwn", "Add", false).clicked();
+    });
+    if go && n > 0 {
+        let names: Vec<String> = text.split(',').map(|k| k.trim().to_owned()).filter(|k| !k.is_empty()).collect();
+        if !names.is_empty() {
+            match app.run("photo.setMeta", json!({"addKeywords": names})) {
+                Ok(_) => text.clear(),
+                Err(why) => app.caches.suggest_tags.note = Some(why),
+            }
+        }
+    }
+    app.caches.suggest_tags.own = text;
 }
 
 /// Sensitivity, the two runs and the library backlog.

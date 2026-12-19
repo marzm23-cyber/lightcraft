@@ -9,6 +9,7 @@ Offers keywords for photos from **your own keyword list only**, using a small mo
 - Once the model is here: **Suggest for the selected photos** reads them and lists the tags it would add, each with a box. Tick or untick, then **Add N Tags**. One Undo takes the whole batch back.
 - **Turn down unticked** remembers that you said no: those tags are not offered again for those photos.
 - **Read the whole library** reads every photo in the background, a few at a time, and can be stopped. What was read is kept, so later suggestions are quick.
+- **Your own tags** is a field in the same window: type keywords (commas between) and press Return or Add to put them on the selected photos, one undo step.
 - **How many tags** picks Fewer, Balanced or More.
 
 ## Rules it keeps
