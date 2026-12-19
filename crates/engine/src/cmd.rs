@@ -8,6 +8,7 @@ mod activity;
 mod aidefringe;
 mod before;
 pub(crate) mod board;
+pub(crate) mod board_export;
 pub(crate) mod browse;
 mod color;
 pub(crate) mod convert;
@@ -199,6 +200,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(export::specs());
         v.extend(print::specs());
         v.extend(board::specs());
+        v.extend(board_export::specs());
         v.extend(before::specs());
         v.extend(browse::specs());
         v.extend(missing::specs());
