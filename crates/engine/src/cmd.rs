@@ -17,6 +17,7 @@ pub mod dcp_profiles;
 pub(crate) mod denoise;
 mod develop;
 pub(crate) use develop::{prepare_photo_for_wb_partial, wb_partial_names_one_field};
+pub mod cyanotype;
 mod edit;
 mod export;
 pub(crate) mod face_detect;
@@ -197,6 +198,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(prefs::specs());
         v.extend(slideshow::specs());
         v.extend(export::specs());
+        v.extend(cyanotype::specs());
         v.extend(print::specs());
         v.extend(before::specs());
         v.extend(browse::specs());

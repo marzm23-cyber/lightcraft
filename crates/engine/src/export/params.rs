@@ -1,4 +1,5 @@
 use super::border::{Border, Track};
+use super::cyanotype::Cyanotype;
 use super::options::{
     Conflict, DestinationMode, ExportFormat, HdrCurve, MetadataPolicy, Resize, ResizeMode, RightsOverride, SharpenAmount, SharpenFor,
 };
@@ -40,6 +41,7 @@ impl Default for ExportOptions {
             hdr_transfer: HdrCurve::Pq,
             track: Track::Digital,
             border: None,
+            cyanotype: None,
         }
     }
 }
@@ -88,6 +90,7 @@ pub const OPTION_PARAMS: &[&str] = &[
     "hdrTransfer",
     "track",
     "border",
+    "cyanotype",
 ];
 
 /// Why an export can't add its files to Apple Photos on this platform (`None`: it can, when the
@@ -362,6 +365,7 @@ impl ExportOptions {
                         return Err(bad("`border` needs a format that renders pixels, not original or dng".into()));
                     }
                 }
+                "cyanotype" => Self::validate_cyanotype(cmd, p, v, format)?,
                 "rights" => Self::validate_rights(cmd, v)?,
                 "presets" => {
                     let ok = v.as_array().is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(|s| !s.trim().is_empty())));
@@ -417,6 +421,26 @@ impl ExportOptions {
         })?;
         let track = p.get("track").and_then(serde_json::Value::as_str).and_then(Track::parse).unwrap_or_default();
         border.check(track).map_err(bad)
+    }
+
+    /// A `cyanotype` value: an object of [`Cyanotype`]'s keys. It makes a 16-bit greyscale TIFF for printing, so it needs
+    /// `format` tiff and `track` print, and cannot be combined with a watermark (the mark would be inverted too).
+    pub(crate) fn validate_cyanotype(cmd: &str, p: &serde_json::Value, v: &serde_json::Value, format: Option<ExportFormat>) -> crate::Result<()> {
+        let bad = |msg: String| crate::cmd::bad(cmd, msg);
+        let c: Cyanotype = serde_json::from_value(v.clone())
+            .map_err(|e| bad(format!("`cyanotype` must be an object {{process?, mirror?, curve?: [[x, y], ...]}}: {e}")))?;
+        c.check().map_err(bad)?;
+        if format.is_some_and(|f| f != ExportFormat::Tiff) {
+            return Err(bad("`cyanotype` makes a greyscale TIFF: set `format` to tiff".into()));
+        }
+        let track = p.get("track").and_then(serde_json::Value::as_str).and_then(Track::parse).unwrap_or_default();
+        if track != Track::Print {
+            return Err(bad("`cyanotype` is for the print track: set `track` to print".into()));
+        }
+        if p.get("watermark").is_some_and(|w| !w.is_null()) {
+            return Err(bad("`cyanotype` can't carry a watermark".into()));
+        }
+        Ok(())
     }
 
     /// A `rights` value: an object of [`RIGHTS_PARAMS`] (issue #5067).
@@ -589,6 +613,7 @@ impl ExportOptions {
             hdr_transfer: s("hdrTransfer").and_then(HdrCurve::parse).unwrap_or(d.hdr_transfer),
             track: s("track").and_then(Track::parse).unwrap_or(d.track),
             border: enm::<Border>(p, "border").filter(Border::is_active).map(Box::new),
+            cyanotype: enm::<Cyanotype>(p, "cyanotype").filter(|c| c.check().is_ok()).map(Box::new),
         }
     }
 
@@ -678,6 +703,8 @@ impl ExportOptions {
     /// The sample format the file is written with (unsupported requests fall back to the closest).
     pub fn effective_depth(&self) -> OutputDepth {
         match (self.format, self.bit_depth) {
+            // a negative is a 16-bit greyscale file
+            (ExportFormat::Tiff, _) if self.cyanotype.is_some() => OutputDepth::U16,
             (ExportFormat::Jpeg | ExportFormat::Webp | ExportFormat::Original | ExportFormat::Dng, _) => OutputDepth::U8,
             (ExportFormat::Png, _) if self.hdr => OutputDepth::F32Hdr,
             (ExportFormat::Png, Some(16 | 32)) => OutputDepth::U16,
