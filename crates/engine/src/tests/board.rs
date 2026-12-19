@@ -1,0 +1,147 @@
+//! Boards (milestone B1): the `board.*` commands, undo and redo, and a board that survives closing the library.
+
+use serde_json::{Value, json};
+
+use crate::Session;
+
+fn temp_dir(tag: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("lc-board-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn ids(s: &Session, n: usize) -> Vec<u64> {
+    s.catalog.photos().take(n).map(|p| p.id.0).collect()
+}
+
+fn layer(v: &Value, track: &str) -> Value {
+    v["board"][track].clone()
+}
+
+/// Ten photos dragged onto a digital board, moved, resized and cropped; the layout is the same after the library is
+/// closed and opened again.
+#[test]
+fn ten_photos_placed_moved_and_resized_come_back_after_reopening() {
+    let dir = temp_dir("reopen");
+    let mut s = Session::new().with_fs();
+    s.open_library(&dir, true).unwrap();
+    let photos = ids(&s, 10);
+    assert_eq!(photos.len(), 10);
+    s.execute("board.new", &json!({"name": "Spring carousel"})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "igCarousel", "slides": 3})).unwrap()["frame"].as_u64().unwrap();
+    let added = s.execute("board.photo.add", &json!({"ids": photos, "x": 540, "y": 675, "frame": f})).unwrap();
+    let items: Vec<u64> = added["items"].as_array().unwrap().iter().filter_map(Value::as_u64).collect();
+    assert_eq!(items.len(), 10, "{added}");
+    s.execute("board.photo.move", &json!({"item": items[0], "x": 120.0, "y": 80.0})).unwrap();
+    s.execute("board.photo.resize", &json!({"item": items[1], "width": 300.0, "anchor": "br"})).unwrap();
+    let b = s.execute("board.get", &json!({})).unwrap();
+    let crop_to = layer(&b, "digital")["photos"][2].clone();
+    s.execute(
+        "board.photo.crop",
+        &json!({"item": items[2], "x": crop_to["x"], "y": crop_to["y"], "width": crop_to["w"].as_f64().unwrap() / 2.0, "height": crop_to["h"]}),
+    )
+    .unwrap();
+    let before = s.execute("board.get", &json!({})).unwrap();
+    assert!(dir.join("boards.json").is_file(), "saved after every change");
+    drop(s);
+
+    let mut again = Session::new().with_fs();
+    again.open_library(&dir, true).unwrap();
+    let after = again.execute("board.get", &json!({})).unwrap();
+    assert_eq!(after["board"], before["board"], "the same layout, frames, photos, sizes and crops");
+    assert_eq!(after["board"]["name"], "Spring carousel");
+    assert_eq!(layer(&after, "digital")["photos"].as_array().map(Vec::len), Some(10));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Nothing a person does on the board is refused because of what is under the photo.
+#[test]
+fn a_photo_can_always_be_moved_even_onto_another_photo_or_off_every_frame() {
+    let mut s = Session::with_demo();
+    let photos = ids(&s, 2);
+    s.execute("board.new", &json!({})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "igBorderPost"})).unwrap()["frame"].as_u64().unwrap();
+    let added = s.execute("board.photo.add", &json!({"ids": photos, "frame": f})).unwrap();
+    let a = added["items"][0].as_u64().unwrap();
+    let b = added["items"][1].as_u64().unwrap();
+    for (x, y) in [(10.0, 10.0), (10.0, 10.0), (4000.0, -900.0), (10.0, 10.0)] {
+        s.execute("board.photo.move", &json!({"item": a, "x": x, "y": y})).unwrap();
+        s.execute("board.photo.move", &json!({"item": b, "x": x, "y": y})).unwrap();
+    }
+    let v = s.execute("board.get", &json!({})).unwrap();
+    let photos = layer(&v, "digital")["photos"].clone();
+    assert_eq!((photos[0]["x"].as_f64(), photos[1]["x"].as_f64()), (Some(10.0), Some(10.0)));
+}
+
+#[test]
+fn the_two_tracks_have_their_own_frames_and_a_frame_of_the_other_track_is_refused() {
+    let mut s = Session::with_demo();
+    s.execute("board.new", &json!({"track": "digital"})).unwrap();
+    s.execute("board.frame.add", &json!({"preset": "story"})).unwrap();
+    assert!(s.execute("board.frame.add", &json!({"preset": "zineSpread"})).is_err(), "a print frame on the digital track");
+    s.execute("board.track", &json!({"track": "print"})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "printBorder", "width": 5, "height": 7})).unwrap();
+    let v = layer(&f, "print");
+    assert_eq!((v["frames"][0]["w"].as_f64(), v["frames"][0]["h"].as_f64()), (Some(500.0), Some(700.0)), "inches count 100 units each");
+    assert_eq!(layer(&f, "digital")["frames"].as_array().map(Vec::len), Some(1), "the digital frame is still there");
+    assert!(s.execute("board.frame.add", &json!({"preset": "story"})).is_err());
+}
+
+#[test]
+fn board_changes_undo_and_redo_in_order_including_deleting_a_board() {
+    let mut s = Session::with_demo();
+    let photos = ids(&s, 3);
+    s.execute("board.new", &json!({"name": "One"})).unwrap();
+    s.execute("board.frame.add", &json!({"preset": "web"})).unwrap();
+    let added = s.execute("board.photo.add", &json!({"ids": photos, "x": 100, "y": 100})).unwrap();
+    let first = added["items"][0].as_u64().unwrap();
+    s.execute("board.photo.stack", &json!({"item": first, "order": "toFront"})).unwrap();
+    s.execute("board.photo.delete", &json!({"items": [first]})).unwrap();
+    let count = |s: &mut Session| layer(&s.execute("board.get", &json!({})).unwrap(), "digital")["photos"].as_array().map(Vec::len);
+    assert_eq!(count(&mut s), Some(2));
+    s.execute("board.undo", &json!({})).unwrap();
+    assert_eq!(count(&mut s), Some(3));
+    s.execute("board.undo", &json!({})).unwrap();
+    s.execute("board.undo", &json!({})).unwrap();
+    assert_eq!(count(&mut s), Some(0), "back before the photos were added");
+    s.execute("board.redo", &json!({})).unwrap();
+    assert_eq!(count(&mut s), Some(3));
+    s.execute("board.delete", &json!({})).unwrap();
+    assert!(s.execute("board.get", &json!({})).is_err(), "no board is open");
+    s.execute("board.undo", &json!({})).unwrap();
+    assert_eq!(s.execute("board.get", &json!({})).unwrap()["board"]["name"], "One");
+}
+
+#[test]
+fn a_bad_call_changes_nothing_and_says_why() {
+    let mut s = Session::with_demo();
+    s.execute("board.new", &json!({})).unwrap();
+    for (cmd, params) in [
+        ("board.frame.add", json!({"preset": "nope"})),
+        ("board.frame.add", json!({"preset": "custom", "width": 10})),
+        ("board.frame.add", json!({"preset": "custom", "width": 1e12, "height": 10})),
+        ("board.photo.move", json!({"item": 99, "x": 0, "y": 0})),
+        ("board.photo.resize", json!({"item": 1, "width": "wide"})),
+        ("board.photo.stack", json!({"item": 1, "order": "sideways"})),
+    ] {
+        assert!(s.execute(cmd, &params).is_err(), "{cmd} {params}");
+    }
+    let v = s.execute("board.get", &json!({})).unwrap();
+    assert_eq!(layer(&v, "digital")["frames"].as_array().map(Vec::len), Some(0));
+    assert_eq!(v["canUndo"], true, "only the new board is a step");
+}
+
+/// A boards.json that does not parse is kept as a copy and the library opens with no boards, never overwriting it.
+#[test]
+fn a_damaged_boards_file_is_set_aside_and_the_library_still_opens() {
+    let dir = temp_dir("damaged");
+    std::fs::write(dir.join("boards.json"), br#"{"version": 1, "boards": [{"id": 1, "na"#).unwrap();
+    let mut s = Session::new().with_fs();
+    s.open_library(&dir, true).unwrap();
+    assert!(s.take_library_warnings().iter().any(|w| w.contains("boards.json")));
+    assert_eq!(s.execute("board.list", &json!({})).unwrap()["boards"].as_array().map(Vec::len), Some(0));
+    let kept = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().starts_with("boards.json.corrupt-"));
+    assert!(kept, "the damaged file was kept");
+    let _ = std::fs::remove_dir_all(&dir);
+}
