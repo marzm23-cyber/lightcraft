@@ -16,6 +16,7 @@ pub mod curves;
 pub mod dcp_profiles;
 pub(crate) mod denoise;
 mod develop;
+mod dodge_burn;
 pub(crate) use develop::{prepare_photo_for_wb_partial, wb_partial_names_one_field};
 mod edit;
 mod export;
@@ -178,6 +179,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(curves::specs());
         v.extend(crop_aspects::specs());
         v.extend(masks::specs());
+        v.extend(dodge_burn::specs());
         v.extend(organize::specs());
         v.extend(keywords::specs());
         v.extend(manage::specs());
