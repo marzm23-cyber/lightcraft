@@ -226,6 +226,8 @@ pub enum Dialog {
         info: serde_json::Value,
         accepted: bool,
     },
+    /// Photo ▸ Suggest Tags: the keywords the local model offers for the selected photos (its state is `Caches::suggest_tags`).
+    SuggestTags,
     SystemInfo {
         rows: Vec<(String, String)>,
     },

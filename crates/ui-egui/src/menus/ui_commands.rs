@@ -193,6 +193,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("view.enterFullScreen", "Enter Full Screen", Some("Cmd+Shift+F"), "View"),
     ("view.infoOverlay", "Cycle Info Overlay", Some("Cmd+I"), "View>Loupe Overlay"),
     ("view.viewOptions", "View Options…", Some("Cmd+J"), "View>Loupe Overlay"),
+    ("photo.suggestTags", "Suggest Tags…", None, "Photo"),
     ("view.chooseLayoutImage", "Choose Layout Image…", None, "View"),
     ("view.layoutImage", "Layout Image", Some("Cmd+Alt+O"), "View"),
     ("view.layoutImageOpacity", "Layout Image Opacity", None, ""),

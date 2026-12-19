@@ -61,6 +61,16 @@ impl Tokenizer {
 
     /// Token ids (start, words, end, padding) and which positions are real tokens.
     pub fn encode(&self, text: &str) -> (Vec<u32>, Vec<bool>) {
+        let mut ids = self.ids(text, CONTEXT);
+        let n = ids.len();
+        ids.resize(CONTEXT, EOS);
+        let valid = (0..CONTEXT).map(|i| i < n).collect();
+        (ids, valid)
+    }
+
+    /// Token ids from start to end, no padding, at most `max` of them (a longer text is cut and still
+    /// ends with the end token). `max` of 2 or less leaves just the start and end tokens.
+    pub fn ids(&self, text: &str, max: usize) -> Vec<u32> {
         let mut ids = vec![BOS];
         for word in pre_tokenize(&text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()) {
             let mapped: String = word.bytes().map(|b| self.byte_char.get(usize::from(b)).copied().unwrap_or('?')).collect();
@@ -68,12 +78,9 @@ impl Tokenizer {
                 ids.push(self.vocab.get(&piece).copied().unwrap_or(EOS));
             }
         }
-        ids.truncate(CONTEXT - 1);
+        ids.truncate(max.max(2) - 1);
         ids.push(EOS);
-        let n = ids.len();
-        ids.resize(CONTEXT, EOS);
-        let valid = (0..CONTEXT).map(|i| i < n).collect();
-        (ids, valid)
+        ids
     }
 
     fn bpe(&self, word: &str) -> Vec<String> {

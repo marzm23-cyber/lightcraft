@@ -252,6 +252,7 @@ const LAYOUT: &[(&str, &[&str])] = &[
             "view.autoAdvance",
             "dialog.cull",
             "library.findSimilar",
+            "photo.suggestTags",
             "---",
             "photo.rotateLeft",
             "photo.rotateRight",

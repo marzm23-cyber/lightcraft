@@ -263,6 +263,7 @@ fn dialog_width(dlg: &Dialog) -> f32 {
         Dialog::AllMetadata { .. } => 620.0,
         Dialog::Print => 1100.0,
         Dialog::FaceModel { .. } => 460.0,
+        Dialog::SuggestTags => 520.0,
         Dialog::LightroomCatalog { .. } => 440.0,
         Dialog::LightroomDestination { .. } => 480.0,
         Dialog::Welcome { .. } => 460.0,
@@ -858,6 +859,7 @@ fn dialog_title(app: &LightcraftApp, dlg: &Dialog) -> String {
         Dialog::DenoiseModel { .. } => "AI Denoise Model",
         Dialog::FaceModel { info, .. } if info["download"].is_string() => "Download Face Model",
         Dialog::FaceModel { .. } => "Add Face Model",
+        Dialog::SuggestTags => "Suggest Tags",
         Dialog::WhatsNew => "What's New",
         Dialog::Welcome { .. } => WELCOME_TITLE,
         Dialog::Cull { .. } => "Assisted Culling",
@@ -931,7 +933,7 @@ fn cancel_label(dlg: &Dialog, sam: &SamState) -> &'static str {
     match dlg {
         Dialog::SamModel { .. } if sam.running || sam.installed || sam.by_hand => "Close",
         Dialog::SamModel { .. } | Dialog::LensDatabase { .. } => "Not Now",
-        Dialog::LightroomResult { .. } => "Close",
+        Dialog::LightroomResult { .. } | Dialog::SuggestTags => "Close",
         _ => "Cancel",
     }
 }
@@ -944,6 +946,7 @@ fn ok_label(app: &LightcraftApp, dlg: &Dialog, informational: bool, sam: &SamSta
             photos_ok_label("Export", photos.as_ref().map_or_else(|| app.session.selection.ids.len().max(1), |(_, ids)| ids.len()))
         }
         Dialog::SamModel { .. } => sam_ok_label(dlg, sam).to_string(),
+        Dialog::SuggestTags => crate::suggest_tags::ok_label(app),
         _ => fixed_ok_label(app, dlg, informational).to_string(),
     }
 }
@@ -973,7 +976,7 @@ fn import_ok_label(opts: &crate::import::ImportDialog) -> String {
 fn fixed_ok_label(app: &LightcraftApp, dlg: &Dialog, informational: bool) -> &'static str {
     match dlg {
         // worded with a count or by the SAM state: `ok_label` builds them
-        Dialog::Import { .. } | Dialog::Export { .. } | Dialog::SamModel { .. } => "",
+        Dialog::Import { .. } | Dialog::Export { .. } | Dialog::SamModel { .. } | Dialog::SuggestTags => "",
         Dialog::LightroomResult { first: Some(_), .. } => "Show in Library",
         Dialog::ContactSheet { .. } => "Choose PDF…",
         Dialog::SlideshowExport { .. } => "Export…",
@@ -1059,7 +1062,8 @@ fn can_confirm(app: &LightcraftApp, dlg: &Dialog, informational: bool) -> bool {
     );
     let bad_rules = matches!(dlg, Dialog::SmartRules { id, rules, .. }
         if no_match_album(app, *id).is_none() && !rules.check_for(&app.session.catalog, id.map(lightcraft_catalog::AlbumId)).is_empty());
-    !dlg.waits_for_path_copy() && !rename_blocked && (informational || (!waiting && !bad_rules))
+    let tags_waiting = matches!(dlg, Dialog::SuggestTags) && !crate::suggest_tags::can_confirm(app);
+    !dlg.waits_for_path_copy() && !rename_blocked && (informational || (!waiting && !bad_rules && !tags_waiting))
 }
 
 /// Say where a folder made on disk is: the new folder holds no photos yet, so the Folders list may not show it.
@@ -1098,6 +1102,7 @@ fn confirmed(app: &mut LightcraftApp, ctx: &egui::Context, dlg: &mut Dialog) -> 
                     | Dialog::SaveEffect { .. }
                     | Dialog::CaptureTime { .. }
                     | Dialog::LensDatabase { .. }
+                    | Dialog::SuggestTags
                     // a report that can't be written or opened keeps what was typed (#1128 review)
                     | Dialog::ReportBug { .. }
             ) =>
@@ -1186,7 +1191,8 @@ fn prompt_verb(command: &str) -> &'static str {
 /// Whether a dialog stays open after its action succeeded (the SAM 3 dialog while the model
 /// downloads).
 pub fn keeps_open(app: &LightcraftApp, dlg: &Dialog) -> bool {
-    matches!(dlg, Dialog::SamModel { .. }) && !app.session.segmenter.installed()
+    (matches!(dlg, Dialog::SamModel { .. }) && !app.session.segmenter.installed())
+        || (matches!(dlg, Dialog::SuggestTags) && crate::suggest_tags::keeps_open(app))
 }
 
 /// The body of the AutoStack dialog.
@@ -2389,6 +2395,7 @@ fn dialog_content(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, body_m
         Dialog::Cull { .. } => cull_body(app, ui, t, dlg),
         Dialog::WhatsNew => whats_new_body(ui, t, dlg),
         Dialog::Welcome { page } => welcome_body(app, ui, t, page, close),
+        Dialog::SuggestTags => crate::suggest_tags::body(app, ui, t),
         Dialog::DenoiseModel { info, accepted } => crate::panels::denoise::model_dialog(app, ui, t, info, accepted),
         Dialog::FaceModel { info, accepted, .. } => crate::panels::faces::model_dialog(app, ui, t, info, accepted),
         Dialog::LightroomResult { .. } => lightroom_result_body(ui, dlg),
