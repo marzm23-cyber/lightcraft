@@ -233,6 +233,22 @@ impl Session {
         self
     }
 
+    /// Look for the tag-suggestion model in `<config>/models/clip-vit-b32` (or `$LIGHTCRAFT_TAGS_DIR`), for the user's
+    /// download mirrors in `<config>/models/tags-mirrors.txt` and for the user's choices in
+    /// `<config>/models/visual-tags-settings.json`. Suggestions stay off until the user turns them on.
+    pub fn with_default_visual_tags(mut self) -> Self {
+        let models = config_dir().map(|d| d.join("models"));
+        let dir = std::env::var_os("LIGHTCRAFT_TAGS_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| models.as_ref().map(|m| m.join("clip-vit-b32")));
+        self.visual_tags.set_dir(dir);
+        self.visual_tags.mirrors_file = models.as_ref().map(|m| m.join("tags-mirrors.txt"));
+        self.visual_tags.settings_file = models.map(|m| m.join("visual-tags-settings.json"));
+        self.visual_tags.load_settings();
+        self
+    }
+
     /// Keep face models in the shared default folder ([`default_face_models_dir`]).
     pub fn with_default_face_models(mut self) -> Self {
         self.face_models_dir = default_face_models_dir();

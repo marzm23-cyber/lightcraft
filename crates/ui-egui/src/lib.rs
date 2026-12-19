@@ -56,6 +56,7 @@ pub mod softpaint;
 pub mod space_hand;
 pub mod startup;
 pub mod state;
+mod suggest_tags;
 pub mod sync;
 pub mod tasks;
 pub mod theme;
@@ -754,6 +755,8 @@ pub struct Caches {
     pub aidefringe: panels::aidefringe::Ui,
     /// Bumped when a face model is installed, removed or chosen, so Settings re-reads the list at once.
     pub faces_epoch: u64,
+    /// The Suggest Tags dialog: its list and what is ticked.
+    pub suggest_tags: suggest_tags::Ui,
     /// Face model downloads the user started, followed until installed (see `panels::faces::pump`).
     pub faces_dl_watch: Vec<String>,
     /// Whether the background face indexer is running, how many faces it has embedded, how many photos are left, and

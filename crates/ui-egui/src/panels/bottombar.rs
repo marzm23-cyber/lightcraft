@@ -24,8 +24,11 @@ const VIEW_MODES: &[(&str, Icon, ViewMode, &str)] = &[
     ("survey", Icon::Survey, ViewMode::Survey, "Survey (N)"),
     ("people", Icon::Subject, ViewMode::People, "People"),
     ("map", Icon::MapPin, ViewMode::Map, "Map (Ctrl+Alt+3)"),
-    ("board", Icon::Photos, ViewMode::Board, "Board"),
 ];
+
+/// Views reached from the compact View menu and the menu bar only: the bar's icon row stays as wide as before, so the
+/// rating and flags keep their room.
+const MENU_ONLY_VIEWS: &[(&str, ViewMode, &str)] = &[("board", ViewMode::Board, "Board")];
 
 /// The bottom bar's zoom dropdown, up to the detail view's 1600 % ceiling (`state::MAX_ZOOM`).
 const ZOOM_MENU: &[(&str, Zoom)] = &[
@@ -535,6 +538,13 @@ fn view_menu(app: &mut LightcraftApp, ui: &mut egui::Ui, opener: &egui::Response
     Menu::new(crate::i18n::tr("View")).id_salt("view-options-menu").opened_by(opener, Trigger::Click).show(ui, |ui, _| {
         for &(id, _, mode, label) in VIEW_MODES {
             let row = MenuItem::new(crate::i18n::tr(label).replace('&', "&&")).id_salt(("view-mode", id)).check(app.ui.view == mode).enabled(enabled);
+            let out = row.show(ui);
+            if !measuring(ui) && enabled && out.ran {
+                view = Some(id);
+            }
+        }
+        for &(id, mode, label) in MENU_ONLY_VIEWS {
+            let row = MenuItem::new(crate::i18n::tr(label)).id_salt(("view-mode", id)).check(app.ui.view == mode).enabled(enabled);
             let out = row.show(ui);
             if !measuring(ui) && enabled && out.ran {
                 view = Some(id);

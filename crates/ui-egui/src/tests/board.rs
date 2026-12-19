@@ -47,8 +47,6 @@ fn with_photo() -> (Headless, u32) {
     let item = added["items"][0].as_u64().unwrap() as u32;
     // these tests are about free dragging; the snap has its own test below
     h.app.ui.board.snap = false;
-    // the next frame draws the board fitted to the canvas
-    h.app.ui.board.fitted_reset();
     h.settle(T);
     (h, item)
 }
@@ -98,7 +96,7 @@ fn pulling_a_corner_out_resizes_with_the_proportions_kept_and_shift_crops_instea
     let r = screen(&h, &smaller);
     drag(&mut h, r.right_bottom(), r.right_bottom() + egui::vec2(-30.0, 0.0), true);
     let cropped = placed(&h);
-    assert!(!cropped.is_whole() && cropped.w < smaller.w && (cropped.h - smaller.h).abs() < 0.01, "{cropped:?}");
+    assert!(!cropped.is_whole() && cropped.w < smaller.w && (cropped.h - smaller.h).abs() < 1e-3, "{cropped:?}");
     assert_eq!(cropped.id, item);
 }
 
