@@ -3345,3 +3345,24 @@ fn catalog_older_process_curve_is_read_when_there_is_no_2012_curve() {
     let (partial, _) = curve_of(r#"s = { ProcessVersion = "5.7", ToneCurveName = "Custom", ToneCurve = {0,0,64,40,255,255} }"#, RawAbsolute);
     assert_eq!(partial["curve"]["master"].as_array().map(Vec::len), Some(3), "{partial}");
 }
+
+fn spots_of(settings: &str) -> (Value, Vec<String>) {
+    mapped_settings(settings, crate::crs::Target::RawAbsolute, 1.5, Orientation::Normal, 1.5, Orientation::Normal).unwrap()
+}
+
+#[test]
+fn catalog_heal_and_clone_spots_are_imported() {
+    // the develop settings of a catalog write each spot as a Lua table (`RetouchInfo`, the older form)
+    let (partial, unknown) = spots_of(
+        r#"s = { ProcessVersion = "11.0", RetouchInfo = {
+            { centerX = 0.3, centerY = 0.4, radius = 0.02, sourceState = "sourceSetExplicitly", sourceX = 0.5, sourceY = 0.4, spotType = "clone", opacity = 0.8 },
+            { centerX = 0.6, centerY = 0.2, radius = 0.01, sourceState = "sourceAutoComputed", sourceX = 0.6, sourceY = 0.2, spotType = "heal" },
+        } }"#,
+    );
+    let spots = partial["spots"].as_array().unwrap_or_else(|| panic!("no spots: {partial}"));
+    assert_eq!(spots.len(), 2, "{partial}");
+    assert_eq!(spots[0]["mode"], "clone");
+    assert_eq!(spots[1]["mode"], "heal");
+    assert!(spots[0]["source_offset"].is_object() && spots[1]["source_offset"].is_null(), "{partial}");
+    assert!(!unknown.iter().any(|k| k.contains("Retouch")), "{unknown:?}");
+}
