@@ -142,6 +142,7 @@ mod slideshow;
 mod solo_sections;
 mod space_hand;
 mod spot_stroke;
+mod suggest_tags;
 mod switch_library;
 mod sync;
 mod tallies;

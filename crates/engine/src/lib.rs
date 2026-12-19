@@ -103,6 +103,7 @@ pub mod text;
 pub mod tracklog;
 pub mod trash;
 mod view;
+pub mod visual_tags;
 pub mod walk;
 
 use std::collections::HashMap;
@@ -513,6 +514,8 @@ pub struct Session {
     pub lens_auto_download: bool,
     /// Reverse geocoding: the parsed place names and their download (`metadata.*PlaceNames`).
     pub place_names: cmd::geocode::PlaceNames,
+    /// Tag suggestions from what is in a photo: the settings, the model and the picture vectors (`visualTags.*`).
+    pub visual_tags: visual_tags::VisualTags,
     /// The user's own list of models to download (`catalog.json` in the models folder), as last read.
     pub(crate) face_catalog: lightcraft_faces::catalog::Catalog,
     /// The loaded recognition model and the face embeddings made with it.
@@ -776,6 +779,7 @@ impl Session {
             lensfun: Default::default(),
             lens_auto_download: false,
             place_names: Default::default(),
+            visual_tags: Default::default(),
             face_catalog: Default::default(),
             #[cfg(not(target_arch = "wasm32"))]
             faces: Default::default(),
