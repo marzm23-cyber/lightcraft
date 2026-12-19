@@ -31,6 +31,11 @@ jobs:
       # The lint leg also runs gate.yml's unreached-Rust-files check: a PR fails when it adds a .rs file no mod,
       # #[path] or include! reaches. `diff` (gate.yml's default) checks only the files the PR adds.
       unreached-rs-mode: diff
+      # Newline-separated globs; setting this replaces gate.yml's default (**/fixtures/**), so that stays listed.
+      # personal/ holds the owner's own tools, each its own workspace that no app module reaches.
+      unreached-rs-allow: |-
+        **/fixtures/**
+        personal/**
       # The tests in 4 shards: each runs the module paths xtask/shard-map.json gives it, and shard 4 runs every test
       # the map doesn't list, so a new test always runs (xtask/src/shard.rs). Shard 1 also runs the doctests, the
       # GPU probe and the translation-gaps report, which the map doesn't count. Measured on #5096's first run (cold
