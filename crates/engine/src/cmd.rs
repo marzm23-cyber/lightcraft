@@ -7,16 +7,20 @@
 mod activity;
 mod aidefringe;
 mod before;
+pub(crate) mod board;
 pub(crate) mod browse;
 mod color;
 pub(crate) mod convert;
 pub mod crop_aspects;
+mod csv_export;
 mod cull;
 pub mod curves;
 pub mod dcp_profiles;
 pub(crate) mod denoise;
 mod develop;
+mod dodge_burn;
 pub(crate) use develop::{prepare_photo_for_wb_partial, wb_partial_names_one_field};
+pub mod cyanotype;
 mod edit;
 mod export;
 pub(crate) mod face_detect;
@@ -179,6 +183,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(curves::specs());
         v.extend(crop_aspects::specs());
         v.extend(masks::specs());
+        v.extend(dodge_burn::specs());
         v.extend(organize::specs());
         v.extend(keywords::specs());
         v.extend(manage::specs());
@@ -197,7 +202,9 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(prefs::specs());
         v.extend(slideshow::specs());
         v.extend(export::specs());
+        v.extend(cyanotype::specs());
         v.extend(print::specs());
+        v.extend(board::specs());
         v.extend(before::specs());
         v.extend(browse::specs());
         v.extend(missing::specs());
@@ -208,6 +215,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(map::specs());
         v.extend(metadata::specs());
         v.extend(licensing::specs());
+        v.extend(csv_export::specs());
         v.extend(visual_tags::specs());
         v.extend(geocode::specs());
         v.extend(filters::specs());

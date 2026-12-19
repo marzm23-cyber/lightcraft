@@ -22,6 +22,7 @@ pub mod aidefringe;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod apple_photos;
 pub mod availability;
+pub mod board;
 pub(crate) mod camera_preview;
 pub mod camera_profiles;
 pub mod cloud_files;
@@ -574,6 +575,8 @@ pub struct Session {
     /// The Print module's current layout, image settings, page, guides and job (`print.*`). Lives
     /// with the session, so the app, CLI, control channel and MCP all see the same print.
     pub print: print::template::PrintSettings,
+    /// The library's boards (`board.*`), kept in boards.json and undone by `board.undo`.
+    pub boards: board::Boards,
     /// Saved print templates (`print.template.*`), persisted in prefs.json.
     pub print_templates: Vec<print::template::PrintTemplate>,
     /// Saved locations read from an older `prefs.json` (`savedLocations`) and not yet confirmed
@@ -806,6 +809,7 @@ impl Session {
             last_merge: Default::default(),
             export_presets: Vec::new(),
             print: Default::default(),
+            boards: Default::default(),
             print_templates: Vec::new(),
             legacy_locations: Vec::new(),
             legacy_in_locations: false,

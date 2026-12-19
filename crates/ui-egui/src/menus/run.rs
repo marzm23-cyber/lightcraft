@@ -733,6 +733,10 @@ fn ui_commands_2(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, p: &Val
             app.ui.view = ViewMode::Map;
             Ok(json!({"view": "map"}))
         }
+        "view.board" => {
+            app.ui.view = ViewMode::Board;
+            Ok(json!({"view": "board", "boards": app.session.boards.list().len(), "open": app.session.boards.current_id()}))
+        }
         "view.toggleMapFilter" | "map.filterBar" => {
             app.ui.map.show_filter_bar = !app.ui.map.show_filter_bar;
             Ok(json!({"show": app.ui.map.show_filter_bar}))
@@ -1183,6 +1187,8 @@ fn ui_commands_4(app: &mut LightcraftApp, _ctx: &egui::Context, id: &str, p: &Va
             app.ui.zoom = Zoom::Percent(100.0);
             Ok(Value::Null)
         }
+        // the board has its own pan and zoom: Space there is its hand, and leaves the loupe's zoom alone
+        "view.zoomToggle" if app.ui.view == ViewMode::Board => Ok(Value::Null),
         "view.zoomToggle" => {
             // the same ratio a click on the photo zooms to; zooming in centres on the camera's focus
             // point when the photo has one (View ▸ Loupe Overlay ▸ Zoom to Focus Point)

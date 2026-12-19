@@ -18,6 +18,8 @@ pub enum ViewMode {
     People,
     /// Geographic map view plotting photos by GPS coordinates.
     Map,
+    /// The boards: an infinite canvas to lay photos out in frames for posts, carousels, prints and zines.
+    Board,
 }
 
 /// The right-hand tool/panel shown next to the tool strip.

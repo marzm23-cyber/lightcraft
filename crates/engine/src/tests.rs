@@ -11,6 +11,7 @@ mod album_remove;
 mod albums_local;
 mod autosync_wb;
 mod batch_sidebar;
+mod board;
 mod bursts;
 mod color;
 mod constrain_crop;
@@ -22,6 +23,7 @@ mod cube_profiles;
 mod dcp;
 mod dcp_corpus;
 mod denoise;
+mod dodge_burn;
 mod export;
 mod face_models;
 #[cfg(not(target_arch = "wasm32"))]

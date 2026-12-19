@@ -15,6 +15,7 @@ pub const WEIGHTS: &str = "model.safetensors";
 
 /// The files [`crate::tags::ClipModel`] needs. The weights are about 605 MB; the cap leaves room, nothing more.
 pub const FILES: &[FileSpec] = &[
+    FileSpec { name: "config.json", size: None, sha256: None, max: 1 << 20 },
     FileSpec { name: "vocab.json", size: None, sha256: None, max: 4 << 20 },
     FileSpec { name: "merges.txt", size: None, sha256: None, max: 4 << 20 },
     FileSpec { name: WEIGHTS, size: None, sha256: None, max: APPROX_BYTES + (APPROX_BYTES / 10) },
@@ -24,11 +25,11 @@ pub const FILES: &[FileSpec] = &[
 pub const APPROX_BYTES: u64 = 605_000_000;
 
 /// The licence to name in that question.
-pub const LICENCE: &str = "MIT licence, OpenAI";
+pub const LICENCE: &str = "MIT licence, LAION";
 
 /// Where the model is downloaded from, in order: each is a base URL, and file `f` is at `<base>/<f>`. The repository
 /// is public (no sign-in or token).
-pub const DEFAULT_MIRRORS: &[&str] = &["https://huggingface.co/openai/clip-vit-base-patch32/resolve/main"];
+pub const DEFAULT_MIRRORS: &[&str] = &["https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/resolve/main"];
 
 /// Environment variable with extra mirrors (base URLs, or a folder to copy from), tried before the defaults.
 pub const MIRRORS_ENV: &str = "LIGHTCRAFT_TAGS_MIRRORS";
