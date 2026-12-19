@@ -127,8 +127,16 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 8] =
-        [Preset::IgCarousel, Preset::IgBorderPost, Preset::Story, Preset::Web, Preset::PrintBorder, Preset::ZineSpread, Preset::BookSpread, Preset::Custom];
+    pub const ALL: [Preset; 8] = [
+        Preset::IgCarousel,
+        Preset::IgBorderPost,
+        Preset::Story,
+        Preset::Web,
+        Preset::PrintBorder,
+        Preset::ZineSpread,
+        Preset::BookSpread,
+        Preset::Custom,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {

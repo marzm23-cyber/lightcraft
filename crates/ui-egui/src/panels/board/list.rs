@@ -59,10 +59,13 @@ fn photos(b: &lightcraft_engine::board::Board) -> usize {
 
 fn rename_field(app: &mut LightcraftApp, ui: &mut Ui) {
     let Some(mut text) = app.ui.board.renaming.take() else { return };
-    let shown = TextField::singleline("field:boardName", &mut text).label(crate::i18n::tr("Board name")).width(f32::INFINITY).select_on_focus(true).show(ui);
+    let shown =
+        TextField::singleline("field:boardName", &mut text).label(crate::i18n::tr("Board name")).width(f32::INFINITY).select_on_focus(true).show(ui);
     match shown.ending {
         Some(Ending::Return | Ending::Away) => {
-            if !text.trim().is_empty() && let Err(e) = app.run("board.rename", json!({"name": text})) {
+            if !text.trim().is_empty()
+                && let Err(e) = app.run("board.rename", json!({"name": text}))
+            {
                 app.toast_error(ui.ctx(), e);
             }
         }

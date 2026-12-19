@@ -51,9 +51,18 @@ pub enum Pick {
 enum Gesture {
     Pan,
     /// A photo moving (`corner: None`), or resized or cropped by `corner`.
-    Photo { start: Placed, corner: Option<Corner>, press: (f64, f64), now: Placed },
+    Photo {
+        start: Placed,
+        corner: Option<Corner>,
+        press: (f64, f64),
+        now: Placed,
+    },
     /// A frame moving with the photos on it.
-    Frame { start: Frame, press: (f64, f64), to: (f64, f64) },
+    Frame {
+        start: Frame,
+        press: (f64, f64),
+        to: (f64, f64),
+    },
 }
 
 /// What the Board view remembers between frames (not saved).
@@ -365,7 +374,10 @@ fn canvas_ui(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect) {
     let layer = board.active().clone();
     let resp = ui.interact(canvas, egui::Id::unique("board-canvas"), Sense::click_and_drag());
     register(ui, "board:canvas", canvas);
-    crate::widgets::announce(&resp, crate::i18n::tr_format!("Board {name}, {track}", name = board.name, track = crate::i18n::tr(board.track.label())));
+    crate::widgets::announce(
+        &resp,
+        crate::i18n::tr_format!("Board {name}, {track}", name = board.name, track = crate::i18n::tr(board.track.label())),
+    );
     // a board, or the other track of it, opened or changed by a frame added: shown whole
     if app.ui.board.fitted != Some((board.id, board.track)) {
         if let Some(b) = layer.bounds() {
@@ -456,7 +468,9 @@ fn gestures(app: &mut LightcraftApp, ui: &Ui, resp: &egui::Response, canvas: Rec
     }
     if resp.drag_stopped() {
         finish(app, ui.ctx());
-    } else if resp.clicked() && let Some(at) = ui.input(|i| i.pointer.interact_pos()) {
+    } else if resp.clicked()
+        && let Some(at) = ui.input(|i| i.pointer.interact_pos())
+    {
         app.ui.board.pick = match hit(layer, &view, canvas, app.ui.board.pick, at) {
             Hit::Handle(id, _) | Hit::Photo(id) => Pick::Photo(id),
             Hit::Frame(id) => Pick::Frame(id),
@@ -542,7 +556,9 @@ fn cursor(app: &LightcraftApp, ui: &Ui, resp: &egui::Response, canvas: Rect, lay
     let ctx = ui.ctx();
     match &app.ui.board.gesture {
         Some(Gesture::Pan) => return ctx.set_cursor_icon(CursorIcon::Grabbing),
-        Some(Gesture::Photo { corner: Some(_), .. }) => return ctx.set_cursor_icon(if shift { CursorIcon::Crosshair } else { CursorIcon::ResizeNwSe }),
+        Some(Gesture::Photo { corner: Some(_), .. }) => {
+            return ctx.set_cursor_icon(if shift { CursorIcon::Crosshair } else { CursorIcon::ResizeNwSe });
+        }
         Some(_) => return ctx.set_cursor_icon(CursorIcon::Grabbing),
         None => {}
     }
@@ -700,4 +716,3 @@ fn paint_selection(p: &egui::Painter, t: &Tokens, r: Rect) {
         p.rect_stroke(h, 1.0, Stroke::new(1.5, t.accent), StrokeKind::Inside);
     }
 }
-

@@ -51,7 +51,10 @@ fn track_of(s: &Session, id: u64) -> Track {
 }
 
 fn uint(p: &Value, key: &str, cmd: &str) -> Result<u32> {
-    p.get(key).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()).ok_or_else(|| bad(cmd, format!("missing or invalid `{key}` (a whole number)")))
+    p.get(key)
+        .and_then(Value::as_u64)
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or_else(|| bad(cmd, format!("missing or invalid `{key}` (a whole number)")))
 }
 
 fn num(p: &Value, key: &str, cmd: &str) -> Result<f64> {
@@ -130,11 +133,12 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
     let id = board_id(s, p, ID)?;
     let name = opt_str(p, "name", ID)?.ok_or_else(|| bad(ID, "missing `name`"))?;
     let name = crate::board::clean_name(name).map_err(|e| bad(ID, e))?;
-    s.boards.edit(id, |b| {
-        b.name = name;
-        Ok(())
-    })
-    .map_err(|e| bad(ID, e))?;
+    s.boards
+        .edit(id, |b| {
+            b.name = name;
+            Ok(())
+        })
+        .map_err(|e| bad(ID, e))?;
     saved(s)?;
     state(s, id, json!({}))
 }
@@ -150,7 +154,8 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
 fn set_track(s: &mut Session, p: &Value) -> Result<Value> {
     const ID: &str = "board.track";
     let id = board_id(s, p, ID)?;
-    let track = Track::parse(opt_str(p, "track", ID)?.ok_or_else(|| bad(ID, "missing `track` (digital or print)"))?).ok_or_else(|| bad(ID, "`track` is digital or print"))?;
+    let track = Track::parse(opt_str(p, "track", ID)?.ok_or_else(|| bad(ID, "missing `track` (digital or print)"))?)
+        .ok_or_else(|| bad(ID, "`track` is digital or print"))?;
     s.boards
         .edit(id, |b| {
             b.track = track;
@@ -269,7 +274,8 @@ fn photo_add(s: &mut Session, p: &Value) -> Result<Value> {
         }
     }
     let layer = s.boards.get(id).map(|b| b.layer(track).clone()).unwrap_or_default();
-    let (x, y) = at.or_else(|| layer.frame(named.unwrap_or(0)).or(layer.frames.first()).map(|f| (f.x + f.w / 2.0, f.y + f.h / 2.0))).unwrap_or((0.0, 0.0));
+    let (x, y) =
+        at.or_else(|| layer.frame(named.unwrap_or(0)).or(layer.frames.first()).map(|f| (f.x + f.w / 2.0, f.y + f.h / 2.0))).unwrap_or((0.0, 0.0));
     let frame = named.or_else(|| at.and_then(|(ax, ay)| layer.frame_at(ax, ay)));
     let added = s
         .boards
@@ -337,7 +343,8 @@ fn photo_stack(s: &mut Session, p: &Value) -> Result<Value> {
     let id = board_id(s, p, ID)?;
     let track = track_of(s, id);
     let item = uint(p, "item", ID)?;
-    let order = Order::parse(opt_str(p, "order", ID)?.ok_or_else(|| bad(ID, "missing `order`"))?).ok_or_else(|| bad(ID, "`order` is toFront, toBack, forward or backward"))?;
+    let order = Order::parse(opt_str(p, "order", ID)?.ok_or_else(|| bad(ID, "missing `order`"))?)
+        .ok_or_else(|| bad(ID, "`order` is toFront, toBack, forward or backward"))?;
     s.boards.edit(id, |b| b.layer_mut(track).stack(item, order)).map_err(|e| bad(ID, e))?;
     saved(s)?;
     state(s, id, json!({}))
@@ -348,7 +355,10 @@ fn photo_delete(s: &mut Session, p: &Value) -> Result<Value> {
     let id = board_id(s, p, ID)?;
     let track = track_of(s, id);
     let items: Vec<u32> = match p.get("items") {
-        Some(Value::Array(a)) => a.iter().map(|v| v.as_u64().and_then(|v| u32::try_from(v).ok()).ok_or_else(|| bad(ID, "`items` must be placed photo ids"))).collect::<Result<_>>()?,
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|v| v.as_u64().and_then(|v| u32::try_from(v).ok()).ok_or_else(|| bad(ID, "`items` must be placed photo ids")))
+            .collect::<Result<_>>()?,
         _ => vec![uint(p, "item", ID)?],
     };
     let removed = s.boards.edit(id, |b| Ok(b.layer_mut(track).delete_photos(&items))).map_err(|e| bad(ID, e))?;

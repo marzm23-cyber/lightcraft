@@ -2,6 +2,7 @@
 
 pub mod activity;
 pub mod aidefringe;
+pub mod board;
 pub mod bottombar;
 pub mod bursts;
 pub mod chips;
@@ -12,7 +13,6 @@ pub mod detail;
 pub mod edit;
 pub mod empty_library;
 pub mod filterbar;
-pub mod board;
 pub mod grid;
 pub mod histogram;
 pub mod keyword_list;
