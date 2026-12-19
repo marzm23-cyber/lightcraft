@@ -925,3 +925,14 @@ fn keyword_set_key_names_the_key_the_platform_uses() {
     assert!(mac.contains('⌥') && !mac.contains("Alt"), "{mac}");
     assert_ne!(super::keyword_set_key(1, false), super::keyword_set_key(9, false));
 }
+
+#[test]
+fn shift_b_toggles_the_profile_browser() {
+    use crate::state::RightPanel;
+    let mut h = library();
+    h.app.ui.view = crate::state::ViewMode::Detail;
+    key(&mut h, "B", true);
+    assert_eq!(h.app.ui.right, RightPanel::Profiles, "Shift+B opens the profile browser");
+    key(&mut h, "B", true);
+    assert_ne!(h.app.ui.right, RightPanel::Profiles, "a second Shift+B closes it again");
+}
