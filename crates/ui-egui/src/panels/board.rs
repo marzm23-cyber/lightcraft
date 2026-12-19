@@ -280,7 +280,7 @@ fn selection_buttons(app: &mut LightcraftApp, ui: &mut Ui, board: &Board) {
     match app.ui.board.pick {
         Pick::Photo(item) if layer.photo(item).is_some() => {
             for (id, label, order) in [("boardFront", "To Front", "toFront"), ("boardBack", "To Back", "toBack")] {
-                if text_button(ui, id, &crate::i18n::tr(label), false).clicked() {
+                if text_button(ui, id, crate::i18n::tr(label), false).clicked() {
                     run(app, ui.ctx(), "board.photo.stack", json!({"item": item, "order": order}));
                 }
             }

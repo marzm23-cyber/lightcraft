@@ -26,11 +26,11 @@ impl Default for View {
 }
 
 impl View {
-    pub fn to_screen(&self, canvas: Rect, x: f64, y: f64) -> Pos2 {
+    pub fn to_screen(self, canvas: Rect, x: f64, y: f64) -> Pos2 {
         canvas.min + self.pan + vec2(x as f32, y as f32) * self.zoom
     }
 
-    pub fn to_board(&self, canvas: Rect, p: Pos2) -> (f64, f64) {
+    pub fn to_board(self, canvas: Rect, p: Pos2) -> (f64, f64) {
         let v = (p - canvas.min - self.pan) / self.zoom;
         (f64::from(v.x), f64::from(v.y))
     }
