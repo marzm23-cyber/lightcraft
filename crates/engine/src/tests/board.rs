@@ -145,3 +145,110 @@ fn a_damaged_boards_file_is_set_aside_and_the_library_still_opens() {
     assert!(kept, "the damaged file was kept");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- export (milestone B3) --------------------------------------------------------------------------------------
+
+/// Width and height of a JPEG, from its start-of-frame marker.
+fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let mut i = 2;
+    while i + 9 < bytes.len() {
+        if bytes[i] != 0xFF {
+            return None;
+        }
+        let marker = bytes[i + 1];
+        let len = usize::from(bytes[i + 2]) << 8 | usize::from(bytes[i + 3]);
+        if matches!(marker, 0xC0..=0xC2) {
+            let h = u32::from(bytes[i + 5]) << 8 | u32::from(bytes[i + 6]);
+            let w = u32::from(bytes[i + 7]) << 8 | u32::from(bytes[i + 8]);
+            return Some((w, h));
+        }
+        i += 2 + len;
+    }
+    None
+}
+
+fn export_session(tag: &str) -> (Session, std::path::PathBuf, Vec<u64>) {
+    let dir = temp_dir(tag);
+    let mut s = Session::new().with_fs();
+    s.open_library(&dir, true).unwrap();
+    let photos = ids(&s, 3);
+    (s, dir, photos)
+}
+
+/// A 3-slide carousel exports as 3 numbered files of one slide's size, each carrying the photo's caption and keywords;
+/// a second run does not overwrite them.
+#[test]
+fn a_three_slide_carousel_exports_three_numbered_slides_with_the_caption() {
+    let (mut s, dir, photos) = export_session("export-carousel");
+    s.execute("photo.setMeta", &json!({"ids": [photos[0]], "caption": "Fog over the bridge", "keywords": "fog, bridge"})).unwrap();
+    s.execute("board.new", &json!({"name": "Spring"})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "igCarousel", "slides": 3})).unwrap()["frame"].as_u64().unwrap();
+    // one photo across the first two slides, one on the third
+    let a = s.execute("board.photo.add", &json!({"ids": [photos[0]], "x": 1080, "y": 675, "frame": f})).unwrap()["items"][0].as_u64().unwrap();
+    s.execute("board.photo.resize", &json!({"item": a, "width": 1500.0, "anchor": "tl"})).unwrap();
+    s.execute("board.photo.add", &json!({"ids": [photos[1]], "x": 2700, "y": 675, "frame": f})).unwrap();
+    let out = dir.join("out");
+    let r = s.execute("board.export", &json!({"folder": out.to_string_lossy(), "preset": "JPEG (Large)"})).unwrap();
+    let files = r["files"].as_array().unwrap();
+    assert_eq!(files.len(), 3, "{r}");
+    for (i, file) in files.iter().enumerate() {
+        let path = file["path"].as_str().unwrap();
+        assert!(path.ends_with(&format!("-{:02}.jpg", i + 1)), "numbered in order: {path}");
+        let bytes = std::fs::read(path).unwrap();
+        assert_eq!(jpeg_size(&bytes), Some((1080, 1350)), "{path}");
+    }
+    let first = std::fs::read(files[0]["path"].as_str().unwrap()).unwrap();
+    let text = String::from_utf8_lossy(&first);
+    assert!(text.contains("Fog over the bridge") && text.contains("bridge"), "caption and keywords ride in every file");
+    // a name that is taken stops the run before anything is written
+    let again = s.execute("board.export", &json!({"folder": out.to_string_lossy()}));
+    assert!(again.unwrap_err().to_string().contains("exists"), "refuses to overwrite");
+    assert!(s.execute("board.export", &json!({"folder": out.to_string_lossy(), "replace": true})).is_ok());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A zine spread exports as one PDF page at the trim size (11 x 8.5 in), and as two single pages when asked.
+#[test]
+fn a_zine_spread_pdf_has_the_trim_size_and_splits_into_two_pages() {
+    let (mut s, dir, photos) = export_session("export-zine");
+    s.execute("board.new", &json!({"name": "Zine", "track": "print"})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "zineSpread"})).unwrap()["frame"].as_u64().unwrap();
+    s.execute("board.photo.add", &json!({"ids": [photos[0]], "x": 275, "y": 425, "frame": f})).unwrap();
+    s.execute("board.photo.add", &json!({"ids": [photos[1]], "x": 825, "y": 425, "frame": f})).unwrap();
+    let out = dir.join("zine");
+    let r = s.execute("board.export", &json!({"folder": out.to_string_lossy(), "ppi": 100, "mode": "both"})).unwrap();
+    let files = r["files"].as_array().unwrap();
+    assert_eq!(files.len(), 2, "{r}");
+    let media = |path: &str| {
+        let bytes = std::fs::read(path).unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let at = text.find("/MediaBox [").unwrap() + "/MediaBox [".len();
+        let n: Vec<f64> = text[at..].split(']').next().unwrap().split_whitespace().map(|v| v.parse().unwrap()).collect();
+        (n[2], n[3], text.matches("/Type /Page\n").count() + text.matches("/Type /Page ").count())
+    };
+    let spread = files.iter().find(|f| f["path"].as_str().unwrap().ends_with("-spread.pdf")).unwrap();
+    assert_eq!(media(spread["path"].as_str().unwrap()).0, 792.0, "11 in is 792 pt");
+    assert_eq!(media(spread["path"].as_str().unwrap()).1, 612.0, "8.5 in is 612 pt");
+    let pages = files.iter().find(|f| f["path"].as_str().unwrap().ends_with("-pages.pdf")).unwrap();
+    let (w, h, _) = media(pages["path"].as_str().unwrap());
+    assert_eq!((w, h), (396.0, 612.0), "each page is half the spread");
+    // bleed and trim marks grow the sheet, never the trim
+    let marked =
+        s.execute("board.export", &json!({"folder": out.to_string_lossy(), "ppi": 100, "bleed": 0.125, "trimMarks": true, "replace": true})).unwrap();
+    let (mw, mh, _) = media(marked["files"][0]["path"].as_str().unwrap());
+    assert!(mw > 792.0 && mh > 612.0, "{mw} x {mh}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn board_export_asks_for_a_folder_and_a_known_frame() {
+    let (mut s, dir, _) = export_session("export-bad");
+    s.execute("board.new", &json!({})).unwrap();
+    assert!(s.execute("board.export", &json!({"folder": "x"})).is_err(), "no frames yet");
+    s.execute("board.frame.add", &json!({"preset": "story"})).unwrap();
+    assert!(s.execute("board.export", &json!({})).is_err(), "no folder");
+    assert!(s.execute("board.export", &json!({"folder": "x", "frames": [99]})).is_err(), "no such frame");
+    assert!(s.execute("board.export", &json!({"folder": "x", "preset": "DNG"})).is_err(), "not an image format");
+    assert!(s.execute("board.export", &json!({"folder": "x", "bogus": 1})).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}

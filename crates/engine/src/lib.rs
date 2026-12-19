@@ -23,6 +23,7 @@ pub mod aidefringe;
 pub mod apple_photos;
 pub mod availability;
 pub mod board;
+pub mod board_export;
 pub(crate) mod camera_preview;
 pub mod camera_profiles;
 pub mod cloud_files;

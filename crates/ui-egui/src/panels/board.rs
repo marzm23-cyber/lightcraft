@@ -326,6 +326,10 @@ fn history_and_view_buttons(app: &mut LightcraftApp, ui: &mut Ui, _board: &Board
     if text_button(ui, "boardFit", "Fit All", false).clicked() {
         app.ui.board.fitted = None;
     }
+    ui.add_space(8.0);
+    if text_button(ui, "boardExport", "Export Frames…", false).clicked() {
+        run(app, ui.ctx(), "board.exportFrames", json!({}));
+    }
 }
 
 // ------------------------------------------------------------------------------ canvas
