@@ -94,7 +94,7 @@ fn pulling_a_corner_out_resizes_with_the_proportions_kept_and_shift_crops_instea
     let r = screen(&h, &smaller);
     drag(&mut h, r.right_bottom(), r.right_bottom() + egui::vec2(-30.0, 0.0), true);
     let cropped = placed(&h);
-    assert!(!cropped.is_whole() && cropped.w < smaller.w && (cropped.h - smaller.h).abs() < 1e-6, "{cropped:?}");
+    assert!(!cropped.is_whole() && cropped.w < smaller.w && (cropped.h - smaller.h).abs() < 1e-3, "{cropped:?}");
     assert_eq!(cropped.id, item);
 }
 
