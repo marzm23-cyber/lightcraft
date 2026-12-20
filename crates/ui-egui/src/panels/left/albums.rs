@@ -15,7 +15,7 @@ const LEVEL: f32 = 16.0;
 /// the lists drawn together don't share ids (menu slot, row ids, the rest timer of a folder held over).
 pub(crate) const SIDEBAR_ALBUMS: &str = "albums";
 /// Every list [`albums_rows`] is drawn for.
-const ALBUM_LISTS: [&str; 2] = [SIDEBAR_ALBUMS, "map-albums"];
+const ALBUM_LISTS: [&str; 3] = [SIDEBAR_ALBUMS, "map-albums", super::boards::BOARDS_LIST];
 
 /// Albums: the tree of albums and the folders they are sorted into. `reveal`: an album just made,
 /// whose folders open down to it. `salt`: which list this is (one of [`ALBUM_LISTS`]).
@@ -86,6 +86,12 @@ pub(crate) fn albums_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, reveal: Op
             set_tree_open(ui, open_id, true);
         }
         if m.album.folder {
+            let mut open = m.open;
+            if super::boards::board_drag_over(app, ui, row.rect, &m.album, m.open_id.map(|_| &mut open), salt)
+                && let Some(open_id) = m.open_id
+            {
+                set_tree_open(ui, open_id, true);
+            }
             refuse_photos(
                 app,
                 ui,
@@ -423,7 +429,7 @@ pub fn auto_scroll_speed(y: f32, top: f32, bottom: f32) -> f32 {
 /// pointer is near its top or bottom edge, so rows beyond the visible part can be reached. Call
 /// inside the scroll area.
 pub(crate) fn drag_auto_scroll(app: &LightcraftApp, ui: &egui::Ui) {
-    if app.ui.dragging_album.is_none() && app.ui.dragging_photos.is_none() && app.ui.dragging_section.is_none() {
+    if app.ui.dragging_album.is_none() && app.ui.dragging_board.is_none() && app.ui.dragging_photos.is_none() && app.ui.dragging_section.is_none() {
         return;
     }
     let view = ui.clip_rect();
@@ -446,7 +452,7 @@ pub(crate) fn drag_auto_scroll(app: &LightcraftApp, ui: &egui::Ui) {
 }
 
 /// How long a dragged album must rest on a closed folder before it opens.
-const HOVER_OPEN_SECS: f64 = 0.6;
+pub(super) const HOVER_OPEN_SECS: f64 = 0.6;
 
 /// Whether the album `dragged` may be dropped into the folder `target` (`None`: the top level):
 /// a folder other than where it already is, and not itself or something inside it.
@@ -612,8 +618,14 @@ fn album_drag_over(
 /// level (outlined, with a hint). The header stays in view however long the tree is, and nothing
 /// moves when it appears.
 pub(crate) fn top_level_drop_target(app: &mut LightcraftApp, ui: &mut egui::Ui, header: Rect) {
-    let Some(dragged) = app.ui.dragging_album.map(AlbumId) else { return };
-    if !can_drop_album(app, dragged, None) {
+    let board = app.ui.dragging_board;
+    let dragged = app.ui.dragging_album.map(AlbumId);
+    let can = match (board, dragged) {
+        (Some(b), _) => super::boards::can_file_board(app, b, None),
+        (None, Some(a)) => can_drop_album(app, a, None),
+        (None, None) => false,
+    };
+    if !can {
         return;
     }
     let t = Tokens::get(ui.ctx());
@@ -625,17 +637,23 @@ pub(crate) fn top_level_drop_target(app: &mut LightcraftApp, ui: &mut egui::Ui, 
     let edge = header.right().min(ui.clip_rect().right());
     ui.painter().text(pos2(edge - 56.0, header.center().y), Align2::RIGHT_CENTER, crate::i18n::tr("Top Level"), t.font(12.5), t.text_dim);
     if over && ui.input(|i| i.pointer.primary_released()) {
-        drop_album(app, ui, dragged, None);
+        match (board, dragged) {
+            (Some(b), _) => super::boards::drop_board(app, ui, b, None),
+            (None, Some(a)) => drop_album(app, ui, a, None),
+            (None, None) => {}
+        }
     }
 }
 
 /// While an album is dragged in the sidebar: its name at the pointer; the drag ends when the
 /// button is up (the drop targets act on the release frame, before this runs).
 pub fn album_drag_feedback(app: &mut LightcraftApp, ctx: &egui::Context) {
-    let Some(id) = app.ui.dragging_album else { return };
+    let Some(id) = app.ui.dragging_album.or(app.ui.dragging_board) else { return };
+    let board = app.ui.dragging_board.is_some();
     let (released, down, pos) = ctx.input(|i| (i.pointer.primary_released(), i.pointer.primary_down(), i.pointer.latest_pos()));
     if released || !down {
         app.ui.dragging_album = None;
+        app.ui.dragging_board = None;
         forget_hover(app, ctx);
         return;
     }
@@ -644,7 +662,9 @@ pub fn album_drag_feedback(app: &mut LightcraftApp, ctx: &egui::Context) {
     if craft::ui::runtime::drag::active::<AlbumDrag>(ctx).is_some() {
         return;
     }
-    let (Some(pos), Some(name)) = (pos, app.session.catalog.album(AlbumId(id)).map(|a| a.name.clone())) else { return };
+    let name =
+        if board { app.session.boards.get(id).map(|b| b.name.clone()) } else { app.session.catalog.album(AlbumId(id)).map(|a| a.name.clone()) };
+    let (Some(pos), Some(name)) = (pos, name) else { return };
     let t = Tokens::get(ctx);
     egui::Area::new(egui::Id::unique("drag-album")).order(egui::Order::Tooltip).interactable(false).fixed_pos(pos + vec2(14.0, 10.0)).show(
         ctx,

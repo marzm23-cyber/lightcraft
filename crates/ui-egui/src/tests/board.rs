@@ -282,3 +282,57 @@ fn the_boards_section_lists_boards_by_folder_and_a_click_opens_one_in_the_board_
     // and the one in a folder is listed, under the folder
     assert!(has(&h, &format!("board:{filed}")), "the filed board is listed inside its folder");
 }
+
+/// The row of the sidebar's list that has `key`, as a screen rectangle.
+fn drag_rows(h: &mut Headless, from: egui::Pos2, to: egui::Pos2) {
+    drag(h, from, to, false);
+}
+
+fn row_rect(h: &Headless, key: &str) -> egui::Rect {
+    h.app.widgets.iter().find(|(w, _)| w == &format!("source:{key}")).map(|(_, r)| *r).unwrap_or_else(|| panic!("no row {key}"))
+}
+
+#[test]
+fn a_board_dragged_onto_a_folder_row_is_filed_in_it_in_one_undo_step() {
+    let mut h = board();
+    let trips = h.app.session.execute("album.create", &json!({"name": "Trips", "folder": true})).unwrap()["id"].as_u64().unwrap();
+    let other = h.app.session.execute("album.create", &json!({"name": "Zoo", "folder": true})).unwrap()["id"].as_u64().unwrap();
+    // a board in each folder shows both folders in the Boards section; a third board is loose
+    cmd(&mut h, "board.new", json!({"name": "Anchor", "folder": trips}));
+    cmd(&mut h, "board.new", json!({"name": "Holder", "folder": other}));
+    let loose = cmd(&mut h, "board.new", json!({"name": "Loose"}))["board"]["id"].as_u64().unwrap();
+    h.app.run("view.photoGrid", json!({})).unwrap();
+    h.app.ui.left_panel = true;
+    h.settle(T);
+    let albums = |h: &Headless| h.app.session.catalog.albums().map(|a| (a.id.0, a.parent)).collect::<std::collections::BTreeSet<_>>();
+    let albums_before = albums(&h);
+    let from = row_rect(&h, &format!("board:{loose}")).center();
+    let to = row_rect(&h, &format!("boardfolder:{trips}")).center();
+    drag_rows(&mut h, from, to);
+    let parent = |h: &Headless| h.app.session.boards.get(loose).and_then(|b| b.parent);
+    assert_eq!(parent(&h), Some(trips), "dropped on the folder: the board is filed in it");
+    assert!(h.app.ui.dragging_board.is_none(), "and the drag is over");
+    // the board is no album: the albums stay where they were
+    assert_eq!(albums(&h), albums_before);
+    // one undo step puts it back at the top level
+    h.app.run("board.undo", json!({})).unwrap();
+    assert_eq!(parent(&h), None);
+}
+
+#[test]
+fn a_board_dropped_on_its_own_folder_or_on_a_board_changes_nothing() {
+    let mut h = board();
+    let trips = h.app.session.execute("album.create", &json!({"name": "Trips", "folder": true})).unwrap()["id"].as_u64().unwrap();
+    let a = cmd(&mut h, "board.new", json!({"name": "A", "folder": trips}))["board"]["id"].as_u64().unwrap();
+    let b = cmd(&mut h, "board.new", json!({"name": "B", "folder": trips}))["board"]["id"].as_u64().unwrap();
+    h.app.run("view.photoGrid", json!({})).unwrap();
+    h.app.ui.left_panel = true;
+    h.settle(T);
+    let (from, to) = (row_rect(&h, &format!("board:{a}")).center(), row_rect(&h, &format!("boardfolder:{trips}")).center());
+    drag_rows(&mut h, from, to);
+    assert_eq!(h.app.session.boards.get(a).and_then(|x| x.parent), Some(trips));
+    let (from, to) = (row_rect(&h, &format!("board:{a}")).center(), row_rect(&h, &format!("board:{b}")).center());
+    drag_rows(&mut h, from, to);
+    assert_eq!(h.app.session.boards.get(a).and_then(|x| x.parent), Some(trips));
+    assert!(h.app.ui.dragging_board.is_none());
+}

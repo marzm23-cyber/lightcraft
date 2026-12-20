@@ -7,9 +7,13 @@ use std::collections::HashMap;
 use egui::Ui;
 use lightcraft_catalog::AlbumId;
 
+use super::albums::{HOVER_OPEN_SECS, pointer_over_row};
 use super::rows::{MAX_DEPTH, MenuAt, SideEvent, SideRow, SideSpec, entry, host_menu, rule, set_tree_open, side_list, submenu, tree_open};
 use super::{LightcraftApp, json};
 use crate::text_field::{Ending, TextField};
+
+/// The Boards list's salt (it keeps this list's folder-hover timers apart from the Albums list's).
+pub(crate) const BOARDS_LIST: &str = "boards";
 
 /// A board's row key: `board:<id>`. The key of a folder row of this list is `boardfolder:<id>`.
 pub(crate) fn board_key(id: u64) -> String {
@@ -97,8 +101,21 @@ pub(super) fn board_rows(app: &mut LightcraftApp, ui: &mut Ui) {
     let mut meta = HashMap::new();
     flatten(app, ui, &boards, None, 0, &mut rows, &mut meta);
     let open = (app.ui.view == crate::state::ViewMode::Board).then(|| app.session.boards.current_id()).flatten().map(board_key);
-    let spec = SideSpec::new("boards", crate::i18n::tr("Boards"), false).selected(open.as_deref());
+    let spec = SideSpec::new(BOARDS_LIST, crate::i18n::tr("Boards"), false).selected(open.as_deref()).album_drag();
     let out = side_list(ui, spec, rows);
+    // a board dragged over a folder row goes inside it
+    for row in &out.shown {
+        let Some(Meta::Folder { open_id, open }) = meta.get(&row.key) else { continue };
+        let Some(folder) =
+            row.key.strip_prefix("boardfolder:").and_then(|n| n.parse::<u64>().ok()).and_then(|n| app.session.catalog.album(AlbumId(n))).cloned()
+        else {
+            continue;
+        };
+        let mut now_open = *open;
+        if board_drag_over(app, ui, row.rect, &folder, Some(&mut now_open), BOARDS_LIST) && now_open != *open {
+            set_tree_open(ui, *open_id, true);
+        }
+    }
     let mut request = None;
     for event in &out.events {
         match event {
@@ -174,4 +191,72 @@ fn rename_field(app: &mut LightcraftApp, ui: &mut Ui) {
         Some(Ending::Escape) => {}
         None => app.ui.board.renaming = Some((id, text)),
     }
+}
+
+/// Whether the board `board` may be filed in `target` (`None`: the top level): somewhere other than where it shows now.
+pub(crate) fn can_file_board(app: &LightcraftApp, board: u64, target: Option<AlbumId>) -> bool {
+    let Some(b) = app.session.boards.get(board) else { return false };
+    // (a folder the catalog no longer has counts as the top level, as in the list)
+    let here = b.parent.filter(|p| app.session.catalog.album(AlbumId(*p)).is_some_and(|a| a.folder));
+    match target {
+        None => here.is_some(),
+        Some(t) => app.session.catalog.album(t).is_some_and(|a| a.folder) && here != Some(t.0),
+    }
+}
+
+/// Files the dragged board in a folder (`board.move`, one undo step; `None`: the top level) and ends the drag. The
+/// folder opens, in this list and in Albums, so the board shows in its new place.
+pub(crate) fn drop_board(app: &mut LightcraftApp, ui: &Ui, board: u64, folder: Option<AlbumId>) {
+    super::albums::forget_hover(app, ui.ctx());
+    match app.run("board.move", json!({"board": board, "folder": folder.map(|f| f.0)})) {
+        Ok(_) => {
+            if let Some(f) = folder {
+                set_tree_open(ui, egui::Id::unique(("board-folder-open", f.0)), true);
+                set_tree_open(ui, egui::Id::unique(("folder-open", f.0)), true);
+            }
+            ui.ctx().request_repaint();
+        }
+        Err(e) => app.toast_error(ui.ctx(), e),
+    }
+    app.ui.dragging_board = None;
+}
+
+/// While a board is dragged: a folder row under the pointer is outlined, a release there files the board in it, and a
+/// closed folder opens after the pointer rests on it. Returns whether it opened. `salt`: which list the row is in.
+pub(super) fn board_drag_over(
+    app: &mut LightcraftApp,
+    ui: &mut Ui,
+    rect: egui::Rect,
+    folder: &lightcraft_catalog::Album,
+    open: Option<&mut bool>,
+    salt: &str,
+) -> bool {
+    let Some(board) = app.ui.dragging_board else { return false };
+    let hover_id = egui::Id::unique(("album-hover", salt, folder.id.0));
+    let over = ui.input(|i| i.pointer.latest_pos()).is_some() && pointer_over_row(ui, rect);
+    if !over || !can_file_board(app, board, Some(folder.id)) {
+        if ui.data(|d| d.get_temp::<f64>(hover_id)).is_some() {
+            ui.data_mut(|d| d.remove_temp::<f64>(hover_id));
+        }
+        return false;
+    }
+    let mut opened = false;
+    if let Some(open) = open
+        && !*open
+    {
+        let now = ui.input(|i| i.time);
+        let since = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(hover_id, || now));
+        if now - since >= HOVER_OPEN_SECS {
+            *open = true;
+            opened = true;
+        } else {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+    let t = crate::theme::Tokens::get(ui.ctx());
+    ui.painter().rect_stroke(rect.shrink2(egui::vec2(8.0, 1.0)), 4.0, egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+    if ui.input(|i| i.pointer.primary_released()) {
+        drop_board(app, ui, board, Some(folder.id));
+    }
+    opened
 }

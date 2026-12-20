@@ -178,13 +178,19 @@ pub(crate) fn adopt_drags(app: &mut LightcraftApp, ui: &egui::Ui) {
         }),
         _ => {}
     }
-    match (album, app.ui.dragging_album) {
+    match (album, app.ui.dragging_album.or(app.ui.dragging_board)) {
         (Some(p), None) if down => {
-            app.ui.dragging_album = Some(p.0);
+            // an album's drag and a board's are told apart here: the drop targets read the one that is going
+            if p.board {
+                app.ui.dragging_board = Some(p.id);
+            } else {
+                app.ui.dragging_album = Some(p.id);
+            }
             ui.data_mut(|d| d.insert_temp(album_flag, true));
         }
         (None, Some(_)) if adopted(album_flag) => {
             app.ui.dragging_album = None;
+            app.ui.dragging_board = None;
             ui.data_mut(|d| d.insert_temp(album_flag, false));
         }
         (None, None) => ui.data_mut(|d| {
@@ -261,7 +267,8 @@ fn section_header(app: &mut LightcraftApp, ui: &mut egui::Ui, section: SidebarSe
     let list = Rect::from_min_max(start, pos2((edge - room).max(start.x + 40.0), start.y + height));
     let open = !app.ui.sidebar.is_collapsed(section);
     // (an album being dragged puts "Top Level" in the Albums header)
-    let room_for_count = !(section == SidebarSection::Albums && app.ui.dragging_album.is_some());
+    let room_for_count = !((section == SidebarSection::Albums && app.ui.dragging_album.is_some())
+        || (section == SidebarSection::Boards && app.ui.dragging_board.is_some()));
     let note = (!open && rows > 0 && app.ui.show_counts && room_for_count).then(|| rows.to_string());
     let row = SideRow::new(format!("section:{id}"), "folder", title)
         .no_icon()
@@ -296,7 +303,7 @@ fn section_header(app: &mut LightcraftApp, ui: &mut egui::Ui, section: SidebarSe
     }
     host_menu(ui, &salt, crate::i18n::tr(section.title()), out.response.as_ref(), request, |ui, _| sections_menu(app, ui, Some(section)));
     let open = !app.ui.sidebar.is_collapsed(section);
-    if section == SidebarSection::Albums {
+    if section == SidebarSection::Albums || section == SidebarSection::Boards {
         top_level_drop_target(app, ui, r);
     }
     if let Some(button) = button {
