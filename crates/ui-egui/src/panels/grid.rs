@@ -1446,6 +1446,7 @@ pub fn context_menu(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
     context_menu_open_and_edit(app, ui, id);
     context_menu_rate(app, ui, id);
     context_menu_albums(app, ui, id);
+    context_menu_boards(app, ui);
     context_menu_file_actions(app, ui);
     context_menu_stack_and_edits(app, ui, id);
     context_menu_locate_and_export(app, ui, id);
@@ -1566,6 +1567,61 @@ fn context_menu_albums(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) 
         if Row::new(crate::i18n::tr("Set as Album Cover")).show(ui) {
             let _ = app.run("album.setCover", json!({"id": aid.0, "photo": id.0}));
         }
+    }
+}
+
+/// Add to Board: the selected photos go onto a board of the library (a new one too), without leaving this view.
+fn context_menu_boards(app: &mut LightcraftApp, ui: &mut egui::Ui) {
+    let local = local_only(app, &app.session.selected());
+    let tip = crate::i18n::tr("Boards hold library photos: import these photos first");
+    if local {
+        Row::new(crate::i18n::tr("Add to Board")).enabled(false).tooltip(tip).named("button:contextAddToBoard").show(ui);
+        return;
+    }
+    let add = Menu::submenu_row(ui, crate::i18n::tr("Add to Board"), |ui, _| {
+        let boards: Vec<_> = app.session.boards.list().iter().map(|b| (b.id, b.name.clone())).collect();
+        let any = !boards.is_empty();
+        for (bid, name) in boards {
+            if Row::new(name.clone()).named(format!("button:contextBoard:{bid}")).show(ui) {
+                add_selection_to_board(app, ui.ctx(), bid, &name);
+            }
+        }
+        if any {
+            divider(ui);
+        }
+        if Row::new(crate::i18n::tr("New Board…")).named("button:contextNewBoard").show(ui) {
+            // a board of its own, holding the selection (the board that was open stays what it was)
+            let open = app.session.boards.current_id();
+            match app.run("board.new", json!({})) {
+                Ok(made) => {
+                    if let Some(bid) = made["board"]["id"].as_u64() {
+                        let name = made["board"]["name"].as_str().unwrap_or("").to_string();
+                        add_selection_to_board(app, ui.ctx(), bid, &name);
+                    }
+                }
+                Err(e) => app.toast(ui.ctx(), e),
+            }
+            if let Some(open) = open {
+                let _ = app.run("board.open", json!({"board": open}));
+            }
+        }
+    });
+    publish(ui, "button:contextAddToBoard", &add.response);
+}
+
+/// Puts the selected photos on the board (the board command's own placement: on its first frame, else the middle).
+fn add_selection_to_board(app: &mut LightcraftApp, ctx: &egui::Context, board: u64, name: &str) {
+    match app.run("board.photo.add", json!({"board": board})) {
+        Ok(r) => {
+            let added = r["items"].as_array().map_or(0, Vec::len);
+            let skipped = r["skipped"].as_u64().unwrap_or(0);
+            let mut text = crate::i18n::tr_format!("Added {n} to {name}", n = added, name = name);
+            if skipped > 0 {
+                text.push_str(&crate::i18n::tr_format!(" ({n} skipped: no preview yet)", n = skipped));
+            }
+            app.toast(ctx, text);
+        }
+        Err(e) => app.toast(ctx, e),
     }
 }
 

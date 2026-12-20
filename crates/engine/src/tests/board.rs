@@ -216,24 +216,35 @@ fn board_photo_fill_moves_a_photo_between_slots_and_swaps_with_the_one_there() {
     assert!(s.execute("board.photo.add", &json!({"ids": photos, "slot": "slide1"})).is_err(), "a slot needs a frame");
 }
 
-/// Boards are filed in album folders by a field of their own, not in the catalog; a folder that is gone reads as the top.
+/// Print margins: the slots shrink to inside them, an old board without margins loads with none, and a digital frame has
+/// none to set.
 #[test]
-fn a_board_can_be_filed_in_an_album_folder_and_moved_out() {
+fn print_margins_pull_the_slots_inside_and_digital_frames_have_none() {
     let mut s = Session::with_demo();
-    let folder = s.execute("album.create", &json!({"name": "Trips", "folder": true})).unwrap()["id"].as_u64().unwrap();
-    let album = s.execute("album.create", &json!({"name": "Not a folder", "addSelected": false})).unwrap()["id"].as_u64().unwrap();
-    let b = s.execute("board.new", &json!({"name": "Zine plan", "folder": folder})).unwrap()["board"]["id"].as_u64().unwrap();
-    let listed = |s: &mut Session| s.execute("board.list", &json!({})).unwrap()["boards"][0]["folder"].clone();
-    assert_eq!(listed(&mut s), json!(folder));
-    // one undo takes the whole creation back (the filing was not a step of its own)
+    s.execute("board.new", &json!({"track": "print"})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "zineSpread"})).unwrap()["frame"].as_u64().unwrap();
+    let spread = |s: &mut Session| {
+        let v = s.execute("board.slots", &json!({"frame": f})).unwrap();
+        v["slots"].as_array().unwrap().iter().find(|x| x["id"] == "spread").cloned().unwrap()
+    };
+    let whole = spread(&mut s);
+    s.execute("board.frame.set", &json!({"frame": f, "margin": 0.5})).unwrap();
+    let inside = spread(&mut s);
+    let n = |v: &Value, k: &str| v[k].as_f64().unwrap();
+    assert!(n(&inside, "w") < n(&whole, "w") && n(&inside, "h") < n(&whole, "h"), "the spread slot is smaller inside margins");
+    assert!(n(&inside, "x") > n(&whole, "x") && n(&inside, "y") > n(&whole, "y"));
+    // one side alone changes only that side
+    s.execute("board.frame.set", &json!({"frame": f, "margin": {"left": 1.0}})).unwrap();
+    let moved = spread(&mut s);
+    assert!(n(&moved, "x") > n(&inside, "x") && n(&moved, "y") == n(&inside, "y"));
+    // margins that would leave nothing are refused, and undo goes back one step
+    assert!(s.execute("board.frame.set", &json!({"frame": f, "margin": 9.0})).is_err());
     s.execute("board.undo", &json!({})).unwrap();
-    assert_eq!(s.execute("board.list", &json!({})).unwrap()["boards"].as_array().map(Vec::len), Some(0));
-    s.execute("board.redo", &json!({})).unwrap();
-    assert!(s.execute("board.move", &json!({"board": b, "folder": album})).is_err(), "an album is no folder");
-    assert!(s.execute("board.move", &json!({"board": b, "folder": 987_654})).is_err());
-    assert!(s.execute("board.move", &json!({"board": b})).is_err(), "`folder` has to be said, null for the top level");
-    s.execute("board.move", &json!({"board": b, "folder": null})).unwrap();
-    assert_eq!(listed(&mut s), json!(null));
+    assert_eq!(n(&spread(&mut s), "x"), n(&inside, "x"));
+    // a digital frame refuses them
+    s.execute("board.track", &json!({"track": "digital"})).unwrap();
+    let d = s.execute("board.frame.add", &json!({"preset": "story"})).unwrap()["frame"].as_u64().unwrap();
+    assert!(s.execute("board.frame.set", &json!({"frame": d, "margin": 0.5})).is_err());
 }
 
 // ---- export (milestone B3) --------------------------------------------------------------------------------------
@@ -341,4 +352,24 @@ fn board_export_asks_for_a_folder_and_a_known_frame() {
     assert!(s.execute("board.export", &json!({"folder": "x", "preset": "DNG"})).is_err(), "not an image format");
     assert!(s.execute("board.export", &json!({"folder": "x", "bogus": 1})).is_err());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Boards are filed in album folders by a field of their own, not in the catalog; a folder that is gone reads as the top.
+#[test]
+fn a_board_can_be_filed_in_an_album_folder_and_moved_out() {
+    let mut s = Session::with_demo();
+    let folder = s.execute("album.create", &json!({"name": "Trips", "folder": true})).unwrap()["id"].as_u64().unwrap();
+    let album = s.execute("album.create", &json!({"name": "Not a folder", "addSelected": false})).unwrap()["id"].as_u64().unwrap();
+    let b = s.execute("board.new", &json!({"name": "Zine plan", "folder": folder})).unwrap()["board"]["id"].as_u64().unwrap();
+    let listed = |s: &mut Session| s.execute("board.list", &json!({})).unwrap()["boards"][0]["folder"].clone();
+    assert_eq!(listed(&mut s), json!(folder));
+    // one undo takes the whole creation back (the filing was not a step of its own)
+    s.execute("board.undo", &json!({})).unwrap();
+    assert_eq!(s.execute("board.list", &json!({})).unwrap()["boards"].as_array().map(Vec::len), Some(0));
+    s.execute("board.redo", &json!({})).unwrap();
+    assert!(s.execute("board.move", &json!({"board": b, "folder": album})).is_err(), "an album is no folder");
+    assert!(s.execute("board.move", &json!({"board": b, "folder": 987_654})).is_err());
+    assert!(s.execute("board.move", &json!({"board": b})).is_err(), "`folder` has to be said, null for the top level");
+    s.execute("board.move", &json!({"board": b, "folder": null})).unwrap();
+    assert_eq!(listed(&mut s), json!(null));
 }

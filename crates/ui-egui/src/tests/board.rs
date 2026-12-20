@@ -214,6 +214,55 @@ fn arrow_keys_nudge_the_selected_photo_one_unit_and_shift_ten() {
 }
 
 #[test]
+fn right_click_add_to_board_puts_the_photo_on_the_chosen_board_and_stays_in_the_grid() {
+    let mut h = board();
+    let first = cmd(&mut h, "board.new", json!({"name": "First"}))["board"]["id"].as_u64().unwrap();
+    let second = cmd(&mut h, "board.new", json!({"name": "Second"}))["board"]["id"].as_u64().unwrap();
+    cmd(&mut h, "board.open", json!({"board": first}));
+    h.app.run("view.photoGrid", json!({})).unwrap();
+    h.settle(T);
+    let id = h.app.session.visible_cloned()[0].0;
+    let thumb = h.app.widgets.iter().find(|(w, _)| *w == format!("thumb:{id}")).map(|(_, r)| *r).expect("the photo is in the grid");
+    let r = h.request("ui.click", json!({"x": thumb.center().x, "y": thumb.center().y, "button": "right"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.step();
+    h.step();
+    let r = h.request("ui.hoverWidget", json!({"id": "button:contextAddToBoard"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.step();
+    h.step();
+    let r = h.request("ui.clickWidget", json!({"id": format!("button:contextBoard:{second}")}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.settle(T);
+    assert_eq!(h.app.session.boards.get(second).map(|b| b.digital.photos.len()), Some(1), "it landed on the board that was named");
+    assert_eq!(h.app.session.boards.get(first).map(|b| b.digital.photos.len()), Some(0));
+    assert_eq!(h.app.session.boards.current_id(), Some(first), "the open board did not change");
+    assert_eq!(h.app.ui.view, ViewMode::PhotoGrid);
+}
+
+#[test]
+fn back_lets_go_of_the_selection_first_and_the_next_back_leaves_the_board_for_the_grid() {
+    let (mut h, item) = with_photo();
+    h.app.ui.board.pick = crate::panels::board::Pick::Photo(item);
+    h.app.run("view.back", json!({})).unwrap();
+    assert_eq!(h.app.ui.view, ViewMode::Board);
+    assert_eq!(h.app.ui.board.pick, crate::panels::board::Pick::Nothing);
+    h.app.run("view.back", json!({})).unwrap();
+    assert_eq!(h.app.ui.view, ViewMode::PhotoGrid);
+    // the board is still there, and still has its photo
+    assert!(h.app.session.boards.current().is_some_and(|b| !b.digital.photos.is_empty()));
+}
+
+#[test]
+fn the_back_button_in_the_board_toolbar_goes_to_the_grid() {
+    let (mut h, _) = with_photo();
+    let r = h.request("ui.clickWidget", json!({"id": "button:boardLeave"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.settle(T);
+    assert_eq!(h.app.ui.view, ViewMode::PhotoGrid);
+}
+
+#[test]
 fn the_boards_section_lists_boards_by_folder_and_a_click_opens_one_in_the_board_view() {
     let mut h = board();
     let folder = h.app.session.execute("album.create", &json!({"name": "Trips", "folder": true})).unwrap()["id"].as_u64().unwrap();
