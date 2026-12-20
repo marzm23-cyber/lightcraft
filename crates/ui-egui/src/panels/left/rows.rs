@@ -659,9 +659,12 @@ pub(super) struct SectionDrag {
     pub pinned: bool,
 }
 
-/// What dragging an album's (or folder's) row carries: its id.
+/// What dragging an album's (or folder's) row, or a board's, carries: its id (`board`: a board's, not an album's).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct AlbumDrag(pub u64);
+pub(super) struct AlbumDrag {
+    pub id: u64,
+    pub board: bool,
+}
 
 /// How a sidebar list is shown.
 pub(super) struct SideSpec<'a> {
@@ -1002,7 +1005,16 @@ fn show_side_list(ui: &mut egui::Ui, spec: &SideSpec<'_>, source: &SideRows) -> 
         list = list.drag_payload(move |_drag: &ListDrag<String>| Some(SectionDrag { section, pinned }));
     }
     if album_drag {
-        list = list.drag_payload(|drag: &ListDrag<String>| drag.grabbed.rsplit(':').next().and_then(|id| id.parse::<u64>().ok()).map(AlbumDrag));
+        list = list.drag_payload(|drag: &ListDrag<String>| {
+            let (kind, id) = drag.grabbed.split_once(':')?;
+            // (the Boards list's folders are no albums to move: only its boards are carried)
+            let board = match kind {
+                "board" => true,
+                "boardfolder" => return None,
+                _ => false,
+            };
+            id.parse::<u64>().ok().map(|id| AlbumDrag { id, board })
+        });
     }
     let out = list.show_items(ui, source, &mut |key, icx| {
         let item = &source.rows[source.index[key]];

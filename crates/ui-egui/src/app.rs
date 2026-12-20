@@ -1128,6 +1128,9 @@ impl LightcraftApp {
         if self.ui.dragging_album.take().is_some() {
             panels::left::forget_hover(self, ctx);
         }
+        if self.ui.dragging_board.take().is_some() {
+            panels::left::forget_hover(self, ctx);
+        }
         self.ui.dragging_photos = None;
         self.ui.dragging_section = None;
         self.ui.dragging_keyword = None;
