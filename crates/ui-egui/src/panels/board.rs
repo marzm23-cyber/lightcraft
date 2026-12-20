@@ -773,6 +773,7 @@ fn paint(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, trac
         Some(Gesture::Frame { start, to, .. }) => Some((start.id, (to.0 - start.x, to.1 - start.y), layer.photos_on(start.id))),
         _ => None,
     };
+    let mut shown_frames = Vec::with_capacity(layer.frames.len());
     for f in &layer.frames {
         let mut f = f.clone();
         if let Some((id, (dx, dy), _)) = &carried
@@ -781,6 +782,7 @@ fn paint(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, trac
             (f.x, f.y) = (f.x + dx, f.y + dy);
         }
         paint_frame(&painter, &t, &view, canvas, &f, track, app.ui.board.pick == Pick::Frame(f.id));
+        shown_frames.push(f);
     }
     let ppp = ui.ctx().pixels_per_point();
     for p in &layer.photos {
@@ -804,6 +806,10 @@ fn paint(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, trac
             paint_selection(&painter, &t, r);
         }
     }
+    // the seams between carousel slides go over the photos: a photo wider than one slide would hide them otherwise
+    for f in &shown_frames {
+        paint_seams(&painter, &view, canvas, f);
+    }
     if let Some(Gesture::Photo { corner: Some(c), now, .. }) = &gesture {
         let r = view.rect(canvas, (now.x, now.y, now.w, now.h));
         painter.circle_filled(c.of(r), 4.0, t.accent);
@@ -823,11 +829,6 @@ fn paint_frame(p: &egui::Painter, t: &Tokens, view: &View, canvas: Rect, f: &Fra
         return;
     }
     p.rect_filled(r, 0.0, t.chrome);
-    // slides of a carousel are shown joined, with a seam between them
-    for n in 1..f.slides {
-        let x = r.left() + r.width() * n as f32 / f.slides as f32;
-        p.add(egui::Shape::dashed_line(&[pos2(x, r.top()), pos2(x, r.bottom())], Stroke::new(1.0, t.text_dim), 6.0, 4.0));
-    }
     let stroke = if selected { Stroke::new(2.0, t.accent) } else { Stroke::new(1.0, t.divider) };
     p.rect_stroke(r, 0.0, stroke, StrokeKind::Outside);
     let unit = track.units();
@@ -835,6 +836,25 @@ fn paint_frame(p: &egui::Painter, t: &Tokens, view: &View, canvas: Rect, f: &Fra
     let label = format!("{} · {}", f.name, size);
     if r.width() > 40.0 {
         p.text(r.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, label, t.font(11.5), if selected { t.accent } else { t.text_dim });
+    }
+}
+
+/// The dashed line between two slides of a carousel. Drawn in two tones (a dark line with a light one on top) so it
+/// shows on a pale photo and on a dark one, and a little past the frame's top and bottom so it reads as a guide.
+fn paint_seams(p: &egui::Painter, view: &View, canvas: Rect, f: &Frame) {
+    if f.slides < 2 {
+        return;
+    }
+    let r = view.rect(canvas, (f.x, f.y, f.w, f.h));
+    if !r.intersects(canvas) {
+        return;
+    }
+    let (dark, light) = (Color32::from_black_alpha(190), Color32::from_white_alpha(235));
+    for n in 1..f.slides {
+        let x = r.left() + r.width() * n as f32 / f.slides as f32;
+        let line = [pos2(x, r.top() - 6.0), pos2(x, r.bottom() + 6.0)];
+        p.add(egui::Shape::dashed_line(&line, Stroke::new(3.0, dark), 8.0, 5.0));
+        p.add(egui::Shape::dashed_line(&line, Stroke::new(1.5, light), 8.0, 5.0));
     }
 }
 
