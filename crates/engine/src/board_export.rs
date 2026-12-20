@@ -38,6 +38,9 @@ pub struct Canvas {
     pub bleed: i64,
     /// Extra pixels beyond the bleed that stay paper-coloured (room for trim marks).
     pub slug: i64,
+    /// Pixels kept clear inside the trim on each side (top, right, bottom, left): the frame's print margins. Photos are
+    /// cut off there, so the margin stays paper-coloured. A side with no margin still bleeds.
+    pub inset: [i64; 4],
 }
 
 impl Canvas {
@@ -65,10 +68,27 @@ impl Canvas {
         IRect { x: x0, y: y0, w: edge(x + w, self.area.0) - x0, h: edge(y + h, self.area.1) - y0 }
     }
 
-    /// The part of the canvas photos may cover: the trim and its bleed.
+    /// The part of the canvas photos may cover: the trim and its bleed, less the print margins.
     pub fn live(&self) -> IRect {
         let (w, h) = self.trim_px();
-        IRect { x: self.slug, y: self.slug, w: w + 2 * self.bleed, h: h + 2 * self.bleed }
+        let [t, r, b, l] = self.inset;
+        // a side with a margin stops at the margin, inside the trim; a side without one runs out to the bleed
+        let edge = |inset: i64| if inset > 0 { self.margin() + inset } else { self.slug };
+        let (x0, y0) = (edge(l), edge(t));
+        let (x1, y1) = (self.margin() + w + if r > 0 { -r } else { self.bleed }, self.margin() + h + if b > 0 { -b } else { self.bleed });
+        IRect { x: x0, y: y0, w: (x1 - x0).max(0), h: (y1 - y0).max(0) }
+    }
+
+    /// The same canvas with `frame`'s print margins kept clear. A margin only counts on the sides of this canvas that lie
+    /// on the frame's own edge, so a page of a spread has none along the gutter.
+    pub fn inside_margins(mut self, frame: &Frame) -> Canvas {
+        let (fx, fy, fw, fh) = frame.live();
+        let (x, y, w, h) = self.area;
+        let px = |units: f64| round_px(units.max(0.0) * self.scale);
+        let [mt, mr, mb, ml] = frame.margin;
+        let side = |margin: f64, gap: f64| if margin > 0.0 { px(gap) } else { 0 };
+        self.inset = [side(mt, fy - y), side(mr, x + w - (fx + fw)), side(mb, y + h - (fy + fh)), side(ml, fx - x)];
+        self
     }
 }
 
@@ -188,10 +208,14 @@ pub fn is_spread(frame: &Frame) -> bool {
 /// The canvas for a trim rectangle of a frame on `track`: pixels per unit, with bleed and marks for print.
 pub fn canvas_for(track: Track, area: (f64, f64, f64, f64), ppi: f64, bleed_in: f64, marks: bool) -> Canvas {
     match track {
-        Track::Digital => Canvas { area, scale: 1.0, bleed: 0, slug: 0 },
-        Track::Print => {
-            Canvas { area, scale: ppi / track.units(), bleed: round_px(bleed_in * ppi), slug: if marks { round_px(SLUG_IN * ppi) } else { 0 } }
-        }
+        Track::Digital => Canvas { area, scale: 1.0, bleed: 0, slug: 0, inset: [0; 4] },
+        Track::Print => Canvas {
+            area,
+            scale: ppi / track.units(),
+            bleed: round_px(bleed_in * ppi),
+            slug: if marks { round_px(SLUG_IN * ppi) } else { 0 },
+            inset: [0; 4],
+        },
     }
 }
 

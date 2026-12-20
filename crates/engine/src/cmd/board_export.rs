@@ -258,14 +258,14 @@ fn print_files(s: &mut Session, layer: &Layer, frame: &Frame, plan: &Plan, warni
         warnings.push(format!("{}: is not a spread, so it is exported as one page", frame.name));
     }
     if wants_spread {
-        let canvas = be::canvas_for(plan.track, (frame.x, frame.y, frame.w, frame.h), plan.ppi, plan.bleed, plan.marks);
+        let canvas = be::canvas_for(plan.track, (frame.x, frame.y, frame.w, frame.h), plan.ppi, plan.bleed, plan.marks).inside_margins(frame);
         let c = compose(s, layer, frame, &canvas, plan, warnings)?;
         out.push(pdf_out(frame, plan, if be::is_spread(frame) { "-spread" } else { "" }, std::slice::from_ref(&c.page))?);
     }
     if plan.mode != Mode::Spread && be::is_spread(frame) {
         let mut pages = Vec::new();
         for area in be::pages_of(frame) {
-            let canvas = be::canvas_for(plan.track, area, plan.ppi, plan.bleed, plan.marks);
+            let canvas = be::canvas_for(plan.track, area, plan.ppi, plan.bleed, plan.marks).inside_margins(frame);
             pages.push(compose(s, layer, frame, &canvas, plan, warnings)?.page);
         }
         out.push(pdf_out(frame, plan, "-pages", &pages)?);
@@ -277,7 +277,7 @@ fn files_of(s: &mut Session, layer: &Layer, frame: &Frame, plan: &Plan, warnings
     if plan.track == Track::Print && !plan.image {
         return print_files(s, layer, frame, plan, warnings);
     }
-    let canvas = be::canvas_for(plan.track, (frame.x, frame.y, frame.w, frame.h), plan.ppi, 0.0, false);
+    let canvas = be::canvas_for(plan.track, (frame.x, frame.y, frame.w, frame.h), plan.ppi, 0.0, false).inside_margins(frame);
     let canvas = if plan.track == Track::Digital { slide_aligned(canvas, frame) } else { canvas };
     let c = compose(s, layer, frame, &canvas, plan, warnings)?;
     // each slide carries the metadata of the photos that show on it
