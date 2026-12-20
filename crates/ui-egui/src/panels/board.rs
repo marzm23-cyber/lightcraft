@@ -829,6 +829,13 @@ fn paint_frame(p: &egui::Painter, t: &Tokens, view: &View, canvas: Rect, f: &Fra
     }
     let stroke = if selected { Stroke::new(2.0, t.accent) } else { Stroke::new(1.0, t.divider) };
     p.rect_stroke(r, 0.0, stroke, StrokeKind::Outside);
+    // the margins of a print frame: a dashed line round what is left inside them
+    if f.margin.iter().any(|m| *m > 0.0) {
+        let (x, y, w, h) = f.live();
+        let live = view.rect(canvas, (x, y, w, h));
+        let (a, b, c, d) = (live.left_top(), live.right_top(), live.right_bottom(), live.left_bottom());
+        p.add(egui::Shape::dashed_line(&[a, b, c, d, a], Stroke::new(1.0, t.accent), 5.0, 4.0));
+    }
     let unit = track.units();
     let size = format!("{} × {} {}", trim(f.w / unit), trim(f.h / unit), track.unit_name());
     let label = format!("{} · {}", f.name, size);

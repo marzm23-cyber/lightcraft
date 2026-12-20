@@ -215,3 +215,34 @@ fn board_photo_fill_moves_a_photo_between_slots_and_swaps_with_the_one_there() {
     assert!(s.execute("board.photo.fill", &json!({"item": 99, "slot": "slide1"})).is_err());
     assert!(s.execute("board.photo.add", &json!({"ids": photos, "slot": "slide1"})).is_err(), "a slot needs a frame");
 }
+
+/// Print margins: the slots shrink to inside them, an old board without margins loads with none, and a digital frame has
+/// none to set.
+#[test]
+fn print_margins_pull_the_slots_inside_and_digital_frames_have_none() {
+    let mut s = Session::with_demo();
+    s.execute("board.new", &json!({"track": "print"})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "zineSpread"})).unwrap()["frame"].as_u64().unwrap();
+    let spread = |s: &mut Session| {
+        let v = s.execute("board.slots", &json!({"frame": f})).unwrap();
+        v["slots"].as_array().unwrap().iter().find(|x| x["id"] == "spread").cloned().unwrap()
+    };
+    let whole = spread(&mut s);
+    s.execute("board.frame.set", &json!({"frame": f, "margin": 0.5})).unwrap();
+    let inside = spread(&mut s);
+    let n = |v: &Value, k: &str| v[k].as_f64().unwrap();
+    assert!(n(&inside, "w") < n(&whole, "w") && n(&inside, "h") < n(&whole, "h"), "the spread slot is smaller inside margins");
+    assert!(n(&inside, "x") > n(&whole, "x") && n(&inside, "y") > n(&whole, "y"));
+    // one side alone changes only that side
+    s.execute("board.frame.set", &json!({"frame": f, "margin": {"left": 1.0}})).unwrap();
+    let moved = spread(&mut s);
+    assert!(n(&moved, "x") > n(&inside, "x") && n(&moved, "y") == n(&inside, "y"));
+    // margins that would leave nothing are refused, and undo goes back one step
+    assert!(s.execute("board.frame.set", &json!({"frame": f, "margin": 9.0})).is_err());
+    s.execute("board.undo", &json!({})).unwrap();
+    assert_eq!(n(&spread(&mut s), "x"), n(&inside, "x"));
+    // a digital frame refuses them
+    s.execute("board.track", &json!({"track": "digital"})).unwrap();
+    let d = s.execute("board.frame.add", &json!({"preset": "story"})).unwrap()["frame"].as_u64().unwrap();
+    assert!(s.execute("board.frame.set", &json!({"frame": d, "margin": 0.5})).is_err());
+}

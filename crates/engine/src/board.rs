@@ -227,6 +227,10 @@ pub struct Frame {
     /// How many slides a carousel has; 1 for any other frame.
     #[serde(default = "one")]
     pub slides: u32,
+    /// Margins of a print frame, in board units: top, right, bottom, left. The slots, and so the snap lines, sit inside
+    /// them. All zero for any frame without margins (and always on a digital track).
+    #[serde(default)]
+    pub margin: [f64; 4],
 }
 
 fn one() -> u32 {
@@ -240,6 +244,18 @@ impl Frame {
 
     fn valid(&self) -> bool {
         in_range(self.x, self.y, self.w, self.h) && self.slides >= 1 && self.slides <= MAX_SLIDES
+    }
+
+    /// Whether the margins are numbers, not negative, and leave at least a fifth of each side.
+    pub fn margin_fits(&self) -> bool {
+        let [t, r, b, l] = self.margin;
+        self.margin.iter().all(|m| m.is_finite() && *m >= 0.0) && l + r <= self.w * 0.8 && t + b <= self.h * 0.8
+    }
+
+    /// The frame inside its margins: x, y, width, height.
+    pub fn live(&self) -> (f64, f64, f64, f64) {
+        let [t, r, b, l] = self.margin;
+        (self.x + l, self.y + t, (self.w - l - r).max(0.0), (self.h - t - b).max(0.0))
     }
 }
 
@@ -449,6 +465,7 @@ impl Layer {
             w,
             h,
             slides: if preset == Preset::IgCarousel { slides.clamp(1, MAX_SLIDES) } else { 1 },
+            margin: [0.0; 4],
         };
         if !frame.valid() {
             return Err("that frame's size or place is out of range".into());
@@ -503,8 +520,23 @@ impl Layer {
             next.w = w * track.units();
             next.h = h * track.units();
         }
-        if !next.valid() {
+        if !next.valid() || !next.margin_fits() {
             return Err("that size is out of range".into());
+        }
+        *self.frame_mut(id)? = next;
+        Ok(())
+    }
+
+    /// Sets the margins of a print frame (`top`, `right`, `bottom`, `left`, in the track's unit: inches). One undo step
+    /// through [`Boards::edit`]. Digital frames have none.
+    pub fn set_margin(&mut self, track: Track, id: u32, margin: [f64; 4]) -> Result<(), String> {
+        if track != Track::Print {
+            return Err("margins are for print frames".into());
+        }
+        let mut next = self.frame(id).cloned().ok_or_else(|| format!("no frame {id} on this track"))?;
+        next.margin = margin.map(|m| m * track.units());
+        if !next.margin_fits() {
+            return Err("those margins leave too little of the frame (at most 80% of a side)".into());
         }
         *self.frame_mut(id)? = next;
         Ok(())
@@ -692,6 +724,9 @@ impl Layer {
         self.photos.truncate(MAX_PHOTOS);
         for f in &mut self.frames {
             f.name = clean_name(&f.name).unwrap_or_else(|_| f.preset.label().to_string());
+            if !f.margin_fits() {
+                f.margin = [0.0; 4];
+            }
         }
         let used = self.frames.iter().map(|f| f.id).chain(self.photos.iter().map(|p| p.id)).max().unwrap_or(0);
         self.next_id = self.next_id.max(used);

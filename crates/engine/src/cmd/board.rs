@@ -222,9 +222,45 @@ fn frame_set(s: &mut Session, p: &Value) -> Result<Value> {
         (None, None) => None,
         _ => return Err(bad(ID, "give both `width` and `height`, or neither")),
     };
-    s.boards.edit(id, |b| b.layer_mut(track).set_frame(track, frame, name, slides, size)).map_err(|e| bad(ID, e))?;
+    let margin = margin_param(p).map_err(|e| bad(ID, e))?;
+    s.boards
+        .edit(id, |b| {
+            let l = b.layer_mut(track);
+            l.set_frame(track, frame, name, slides, size)?;
+            if let Some(m) = margin {
+                // a number sets every side; an object sets the sides it names and keeps the others
+                let now = l.frame(frame).map_or([0.0; 4], |f| f.margin.map(|v| v / track.units()));
+                l.set_margin(track, frame, [m[0].unwrap_or(now[0]), m[1].unwrap_or(now[1]), m[2].unwrap_or(now[2]), m[3].unwrap_or(now[3])])?;
+            }
+            Ok(())
+        })
+        .map_err(|e| bad(ID, e))?;
     saved(s)?;
     state(s, id, json!({}))
+}
+
+/// `margin`: a number (every side) or `{top?, right?, bottom?, left?}`; inches. Sides in the order top, right, bottom, left.
+fn margin_param(p: &Value) -> std::result::Result<Option<[Option<f64>; 4]>, String> {
+    let side = |v: &Value, what: &str| {
+        v.as_f64().filter(|n| n.is_finite() && *n >= 0.0).ok_or_else(|| format!("`margin` {what} must be a number of inches, 0 or more"))
+    };
+    match p.get("margin") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v @ Value::Number(_)) => {
+            let n = side(v, "")?;
+            Ok(Some([Some(n); 4]))
+        }
+        Some(Value::Object(o)) => {
+            let mut out = [None; 4];
+            for (i, key) in ["top", "right", "bottom", "left"].into_iter().enumerate() {
+                if let Some(v) = o.get(key) {
+                    out[i] = Some(side(v, key)?);
+                }
+            }
+            Ok(Some(out))
+        }
+        Some(_) => Err("`margin` is a number or {top, right, bottom, left} in inches".into()),
+    }
 }
 
 fn frame_delete(s: &mut Session, p: &Value) -> Result<Value> {
@@ -470,7 +506,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "{board?, preset: igCarousel|igBorderPost|story|web (digital) | printBorder|zineSpread|bookSpread (print) | custom, slides?: 1..20 (igCarousel, default 2), width?, height? (custom and printBorder, in px or inches; both or neither), x?, y? (board units; both or neither: default is right of the frames already there), name?} → board.get + {frame}",
             always, frame_add),
         cmd!(query "board.frame.move", "Move Board Frame", [], None, "{board?, frame, x, y, withPhotos?: true} — photos whose centre is on the frame come along → board.get", always, frame_move),
-        cmd!(query "board.frame.set", "Change Board Frame", [], None, "{board?, frame, name?, slides? (carousel), width?, height? (custom, printBorder)} → board.get", always, frame_set),
+        cmd!(query "board.frame.set", "Change Board Frame", [], None, "{board?, frame, name?, slides? (carousel), width?, height? (custom, printBorder), margin? (print: inches, a number or {top,right,bottom,left})} → board.get", always, frame_set),
         cmd!(query "board.frame.delete", "Delete Board Frame", [], None, "{board?, frame, withPhotos?: false} → board.get + {photosRemoved}", always, frame_delete),
         cmd!(query "board.frame.duplicate", "Duplicate Board Frame", [], None, "{board?, frame} — the frame and its photos, to its right → board.get + {frame, items}", always, frame_duplicate),
         cmd!(query "board.photo.add", "Add Photos to Board", [], None,

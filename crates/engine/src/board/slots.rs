@@ -57,10 +57,12 @@ impl Slot {
 
 /// The slots of a frame, in the order the inspector lists them.
 pub fn slots(f: &Frame) -> Vec<Slot> {
-    let whole = (f.x, f.y, f.w, f.h);
+    // inside the frame's margins (the whole frame when it has none)
+    let (lx, ly, lw, lh) = f.live();
+    let whole = (lx, ly, lw, lh);
     let inset = |d: f64| {
-        let d = d.min(f.w.min(f.h) / 4.0);
-        (f.x + d, f.y + d, f.w - 2.0 * d, f.h - 2.0 * d)
+        let d = d.min(lw.min(lh) / 4.0);
+        (lx + d, ly + d, lw - 2.0 * d, lh - 2.0 * d)
     };
     match f.preset {
         Preset::IgCarousel => {
@@ -84,11 +86,11 @@ pub fn slots(f: &Frame) -> Vec<Slot> {
             vec![Slot::new("inside", "Inside border", inside), Slot::new("corner", "Corner small", corner)]
         }
         Preset::ZineSpread | Preset::BookSpread => {
-            let half = f.w / 2.0;
+            let half = lw / 2.0;
             vec![
                 Slot::new("spread", "Full spread", whole),
-                Slot::new("left", "Left page", (f.x, f.y, half, f.h)),
-                Slot::new("right", "Right page", (f.x + half, f.y, half, f.h)),
+                Slot::new("left", "Left page", (lx, ly, half, lh)),
+                Slot::new("right", "Right page", (lx + half, ly, half, lh)),
             ]
         }
         Preset::Story | Preset::Web | Preset::Custom => vec![Slot::new("full", "Full frame", whole)],
