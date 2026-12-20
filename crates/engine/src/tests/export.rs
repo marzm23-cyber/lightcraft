@@ -2472,3 +2472,88 @@ fn the_built_in_recipes_validate_and_have_their_own_folders() {
     let print = ExportOptions::from_json(&all.iter().find(|p| p.name == "Print TIFF 300 DPI").unwrap().params);
     assert_eq!((print.ppi, print.track, print.format), (300, crate::export::Track::Print, ExportFormat::Tiff));
 }
+
+/// C1: the cyanotype preset makes a 16-bit greyscale negative at print size and resolution, inverted from the
+/// plain export and mirrored when asked.
+#[test]
+fn the_cyanotype_recipe_writes_a_mirrored_16_bit_grey_negative() {
+    let mut s = Session::with_demo();
+    let id = three_demo_photos(&mut s)[0];
+    let base = s.export_params(&json!({"preset": "Cyanotype negative 8x10"})).unwrap();
+    let mut negative = |mirror: bool| {
+        let mut p = base.clone();
+        p["cyanotype"]["mirror"] = json!(mirror);
+        p["width"] = json!(600);
+        p["height"] = json!(480);
+        let o = ExportOptions::from_params(&p).unwrap();
+        assert!(o.cyanotype.is_some() && o.track == crate::export::Track::Print);
+        let e = export_photo(&mut s, id, &o, 1).unwrap();
+        lightcraft_codecs::decode(&e.bytes, Default::default()).unwrap()
+    };
+    let plain = negative(false);
+    let flipped = negative(true);
+    assert_eq!(plain.bit_depth, 16);
+    assert_eq!((plain.width, plain.height), (600, 400), "the 3:2 photo fits the 600 × 480 box");
+    assert!(plain.to_srgb8().data.iter().all(|p| p[0] == p[1] && p[1] == p[2]), "grey");
+    // a grey photo of ours, plain: the negative's lightest pixels sit where the photo is darkest
+    let o = ExportOptions::from_params(&json!({"format": "tiff", "width": 600, "height": 480, "bitDepth": 16, "track": "print"})).unwrap();
+    let positive = lightcraft_codecs::decode(&export_photo(&mut s, id, &o, 1).unwrap().bytes, Default::default()).unwrap().to_srgb8();
+    let luma = |p: [u8; 4]| 0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2]);
+    let (neg, flip) = (plain.to_srgb8(), flipped.to_srgb8());
+    let (mut dark_photo, mut light_photo) = ((f32::MAX, 0.0f32), (f32::MIN, 0.0f32));
+    for y in (0..neg.height).step_by(7) {
+        for x in (0..neg.width).step_by(7) {
+            let (l, n) = (luma(positive.get(x, y)), f32::from(neg.get(x, y)[0]));
+            if l < dark_photo.0 {
+                dark_photo = (l, n);
+            }
+            if l > light_photo.0 {
+                light_photo = (l, n);
+            }
+        }
+    }
+    assert!(dark_photo.1 > light_photo.1 + 60.0, "film over the photo's shadows is clearer than over its highlights: {dark_photo:?} {light_photo:?}");
+    // mirrored: the same negative, left and right swapped
+    let w = neg.width;
+    let same = (0..neg.height).step_by(11).all(|y| (0..w).step_by(13).all(|x| neg.get(x, y)[0].abs_diff(flip.get(w - 1 - x, y)[0]) <= 1));
+    assert!(same, "the mirrored negative is the plain one turned left to right");
+}
+
+/// C1: the wedge command writes 21 steps at the size asked for, and calibrating a printed wedge saves a user preset.
+#[test]
+fn the_wedge_and_calibration_commands_work() {
+    let mut s = Session::with_demo();
+    let dir = std::env::temp_dir().join(format!("lc-c1-wedge-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("wedge.tif");
+    let r = s.execute("export.cyanotypeWedge", &json!({"path": path.to_str().unwrap(), "widthIn": 7, "heightIn": 1, "ppi": 300})).unwrap();
+    assert_eq!((r["width"].as_u64(), r["height"].as_u64(), r["steps"].as_u64()), (Some(2100), Some(300), Some(21)));
+    let d = lightcraft_codecs::decode(&std::fs::read(&path).unwrap(), Default::default()).unwrap();
+    assert_eq!((d.width, d.height, d.bit_depth), (2100, 300, 16));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut err = |p: serde_json::Value| s.execute("export.cyanotypeWedge", &p).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(err(json!({"path": "x.tif", "ppi": 5})).contains("ppi"));
+    assert!(err(json!({"path": "x.tif", "colour": 1})).contains("unknown parameter"));
+    assert!(err(json!({"widthIn": 5})).contains("path"));
+    // calibrate: a dark-heavy print comes back with a lighter curve, and saving keeps it per process
+    let readings: Vec<f64> = (0..21).map(|i| (f64::from(i) / 20.0).powf(0.55)).collect();
+    let r = s.execute("export.cyanotypeCalibrate", &json!({"readings": readings, "saveAs": "My cyanotype"})).unwrap();
+    assert_eq!(r["saved"], "My cyanotype");
+    let back = s.export_params(&json!({"preset": "My cyanotype"})).unwrap();
+    assert_eq!(back["cyanotype"], r["cyanotype"]);
+    assert!(ExportOptions::from_params(&back).unwrap().cyanotype.is_some());
+    assert!(s.execute("export.cyanotypeCalibrate", &json!({"readings": [1, 2, 3]})).is_err());
+}
+
+/// C1: a negative that can't be made is refused rather than written as something else.
+#[test]
+fn cyanotype_needs_a_print_track_tiff() {
+    let err = |p: serde_json::Value| ExportOptions::from_params(&p).err().map(|e| e.to_string()).unwrap_or_default();
+    let ok = json!({"format": "tiff", "track": "print", "cyanotype": {"mirror": true}});
+    assert!(ExportOptions::from_params(&ok).unwrap().cyanotype.is_some());
+    assert!(err(json!({"format": "jpeg", "track": "print", "cyanotype": {}})).contains("tiff"));
+    assert!(err(json!({"format": "tiff", "cyanotype": {}})).contains("print"));
+    assert!(err(json!({"format": "tiff", "track": "print", "cyanotype": {"curve": [[0, 0], [1, 2]]}})).contains("cyanotype.curve"));
+    assert!(err(json!({"format": "tiff", "track": "print", "cyanotype": {"mirrored": true}})).contains("cyanotype"));
+    assert!(err(json!({"format": "tiff", "track": "print", "watermark": "x", "cyanotype": {}})).contains("watermark"));
+}

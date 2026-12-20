@@ -98,7 +98,7 @@ struct Clip(lightcraft_segment::tags::ClipModel);
 #[cfg(feature = "sam")]
 impl TagModel for Clip {
     fn id(&self) -> String {
-        "clip-vit-b32".into()
+        CLIP_ID.into()
     }
 
     fn embed_image(&self, rgb: &[f32], width: usize, height: usize) -> Result<Vec<f32>, String> {
@@ -113,4 +113,4 @@ impl TagModel for Clip {
 }
 
 /// The id [`TagModel::id`] of the real model (what the app's embedding file is named for).
-pub const CLIP_ID: &str = "clip-vit-b32";
+pub const CLIP_ID: &str = "clip-vit-b32-laion2b";

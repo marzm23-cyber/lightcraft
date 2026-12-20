@@ -6,7 +6,7 @@
 //! - [`preprocess`]: a picture to the model's input, as CLIP's own preprocessing does it.
 //! - [`files`]: which files make up the model and where they are downloaded from.
 //!
-//! The weights are never part of LightCraft: they are OpenAI's `clip-vit-base-patch32` checkpoint (MIT licence, see
+//! The weights are never part of LightCraft: they are LAION's `CLIP-ViT-B-32-laion2B-s34B-b79K` checkpoint (MIT licence, see
 //! `NOTICE`), read from a folder the user downloads them to. Without them nothing in LightCraft changes.
 //!
 //! Modified work (Apache License 2.0, §4(b)): the CLIP towers follow the architecture of the Hugging Face
