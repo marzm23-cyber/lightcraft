@@ -138,6 +138,16 @@ pub(super) fn show_in_panel(app: &mut LightcraftApp, ui: &mut egui::Ui, id: Phot
     header_row(app, ui, id, has_masks);
     creation_area(app, ui, panel, !has_masks || create_open);
     divider(ui);
+    // beside the new-mask tiles, and while a dodge and burn mask is selected (the section then edits it)
+    let editing_dodge_burn = app
+        .session
+        .active_mask
+        .and_then(|mid| d.masks.iter().find(|m| m.id == mid))
+        .is_some_and(|m| lightcraft_develop::dodge_burn::read(m).is_some());
+    if !has_masks || create_open || editing_dodge_burn {
+        super::dodge_burn::show(app, ui, id);
+        divider(ui);
+    }
     mask_list(app, ui, &d.masks);
     let selected = app.session.active_mask.and_then(|mid| d.masks.iter().find(|m| m.id == mid));
     if let Some(m) = selected {
