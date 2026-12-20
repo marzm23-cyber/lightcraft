@@ -21,7 +21,10 @@ fn burn_makes_a_band_mask_and_selects_it() {
     assert_eq!(m.components.len(), 1);
     assert!(matches!(m.components[0].shape, MaskShape::LuminanceRange { .. }));
     // the band reaches the top of the brightness scale and starts well above the middle
-    let MaskShape::LuminanceRange { lo, hi, .. } = m.components[0].shape else { unreachable!() };
+    let (lo, hi) = match m.components[0].shape {
+        MaskShape::LuminanceRange { lo, hi, .. } => (lo, hi),
+        _ => (f64::NAN, f64::NAN),
+    };
     assert!(lo > 0.7 && hi >= 1.0);
     assert_eq!(out["name"], "Bright highlights");
 }
