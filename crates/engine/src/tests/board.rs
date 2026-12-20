@@ -245,6 +245,8 @@ fn print_margins_pull_the_slots_inside_and_digital_frames_have_none() {
     s.execute("board.track", &json!({"track": "digital"})).unwrap();
     let d = s.execute("board.frame.add", &json!({"preset": "story"})).unwrap()["frame"].as_u64().unwrap();
     assert!(s.execute("board.frame.set", &json!({"frame": d, "margin": 0.5})).is_err());
+}
+
 // ---- export (milestone B3) --------------------------------------------------------------------------------------
 
 /// Width and height of a JPEG, from its start-of-frame marker.
