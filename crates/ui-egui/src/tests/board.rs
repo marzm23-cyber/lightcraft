@@ -212,3 +212,25 @@ fn arrow_keys_nudge_the_selected_photo_one_unit_and_shift_ten() {
     assert_eq!(placed(&h).y, before.y + 10.0);
     assert_eq!(h.app.session.active(), active, "the library's current photo did not change");
 }
+
+#[test]
+fn back_lets_go_of_the_selection_first_and_the_next_back_leaves_the_board_for_the_grid() {
+    let (mut h, item) = with_photo();
+    h.app.ui.board.pick = crate::panels::board::Pick::Photo(item);
+    h.app.run("view.back", json!({})).unwrap();
+    assert_eq!(h.app.ui.view, ViewMode::Board);
+    assert_eq!(h.app.ui.board.pick, crate::panels::board::Pick::Nothing);
+    h.app.run("view.back", json!({})).unwrap();
+    assert_eq!(h.app.ui.view, ViewMode::PhotoGrid);
+    // the board is still there, and still has its photo
+    assert!(h.app.session.boards.current().is_some_and(|b| !b.digital.photos.is_empty()));
+}
+
+#[test]
+fn the_back_button_in_the_board_toolbar_goes_to_the_grid() {
+    let (mut h, _) = with_photo();
+    let r = h.request("ui.clickWidget", json!({"id": "button:boardLeave"}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.settle(T);
+    assert_eq!(h.app.ui.view, ViewMode::PhotoGrid);
+}
