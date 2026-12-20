@@ -115,3 +115,43 @@ fn a_spread_is_two_pages_that_meet_in_the_middle() {
     assert_eq!(l.2 + r.2, frame.w);
     assert!(is_spread(&frame) && has_own_border(&Frame { preset: Preset::IgBorderPost, ..frame.clone() }));
 }
+
+#[test]
+fn print_margins_stay_paper_while_a_side_without_one_still_bleeds() {
+    let frame =
+        Frame { id: 1, preset: Preset::PrintBorder, name: "P".into(), x: 0.0, y: 0.0, w: 400.0, h: 300.0, slides: 1, margin: [20.0, 0.0, 0.0, 30.0] };
+    let plain = canvas_for(Track::Print, (0.0, 0.0, 400.0, 300.0), 100.0, 0.125, true);
+    let canvas = plain.inside_margins(&frame);
+    let (from, to) = (plain.live(), canvas.live());
+    assert!(to.x > from.x && to.y > from.y, "the margined sides move in");
+    assert_eq!((to.x + to.w, to.y + to.h), (from.x + from.w, from.y + from.h), "the sides without a margin still reach the bleed");
+    // a photo bigger than the page leaves the margin as paper
+    let mut page = blank(&canvas, PAPER).unwrap();
+    let dest = IRect { x: 0, y: 0, w: page.w as i64, h: page.h as i64 };
+    draw(&mut page, &Piece { image: ramp(80, 70), dest, crop: [0.0, 0.0, 1.0, 1.0] }, canvas.live()).unwrap();
+    let (mx, my) = (to.x as usize, to.y as usize);
+    assert_eq!(at(&page, mx - 1, my + 5), PAPER[0], "paper in the left margin");
+    assert_eq!(at(&page, mx + 5, my - 1), PAPER[0], "paper in the top margin");
+    assert_ne!(at(&page, mx + 5, my + 5), PAPER[0], "photo inside the margins");
+    assert_ne!(at(&page, page.w - 1 - canvas.slug as usize, my + 5), PAPER[0], "photo runs to the bleed where there is no margin");
+}
+
+#[test]
+fn a_spread_page_has_no_margin_along_the_gutter() {
+    let frame = Frame {
+        id: 1,
+        preset: Preset::ZineSpread,
+        name: "Z".into(),
+        x: 0.0,
+        y: 0.0,
+        w: 800.0,
+        h: 300.0,
+        slides: 1,
+        margin: [10.0, 30.0, 10.0, 30.0],
+    };
+    let [left, right] = pages_of(&frame);
+    let l = canvas_for(Track::Print, left, 100.0, 0.0, false).inside_margins(&frame);
+    let r = canvas_for(Track::Print, right, 100.0, 0.0, false).inside_margins(&frame);
+    assert!(l.inset[3] > 0 && l.inset[1] == 0, "left page: outer edge only");
+    assert!(r.inset[1] > 0 && r.inset[3] == 0, "right page: outer edge only");
+}
