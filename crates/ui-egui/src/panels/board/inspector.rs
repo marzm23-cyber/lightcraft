@@ -19,6 +19,9 @@ const WIDTH: f32 = 196.0;
 
 /// The inspector of the selected photo; nothing when no photo is selected.
 pub(super) fn show(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, track: Track) {
+    if let (Pick::Frame(frame), Track::Print) = (app.ui.board.pick, track) {
+        return margins(app, ui, canvas, layer, frame);
+    }
     let Pick::Photo(item) = app.ui.board.pick else { return };
     let Some(p) = layer.photo(item).cloned() else { return };
     let t = Tokens::get(ui.ctx());
@@ -40,6 +43,40 @@ pub(super) fn show(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &L
                 }
             });
             ui.label(egui::RichText::new(crate::i18n::tr("Arrow keys nudge 1, Shift-arrow 10")).font(t.font(11.0)).color(t.text_dim));
+        });
+    });
+}
+
+/// The margins of the selected print frame, in inches: one field for every side, and one per side. The frame's slots
+/// (and what a photo snaps to) sit inside them.
+fn margins(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, frame: u32) {
+    let Some(f) = layer.frame(frame).cloned() else { return };
+    let t = Tokens::get(ui.ctx());
+    let u = Track::Print.units();
+    let unit = Track::Print.unit_name();
+    let at = canvas.right_top() + vec2(-WIDTH - 22.0, 10.0);
+    egui::Area::new(egui::Id::unique("board-margins")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
+        egui::Frame::new().fill(t.chrome).stroke(Stroke::new(1.0, t.divider)).inner_margin(8.0).show(ui, |ui| {
+            ui.set_width(WIDTH);
+            crate::widgets::announce_region(ui, egui::accesskit::Role::Group, crate::i18n::tr("Margins"));
+            ui.label(egui::RichText::new(crate::i18n::tr("Margins")).font(t.semibold(12.5)).color(t.text));
+            let [top, right, bottom, left] = f.margin.map(|m| m / u);
+            let ctx = ui.ctx().clone();
+            let all = if top == right && right == bottom && bottom == left { top } else { 0.0 };
+            if let Some(v) = number(ui, "boardMarginAll", "All sides", all, 0.0..=20.0, 0.05, unit) {
+                run(app, &ctx, "board.frame.set", json!({"frame": frame, "margin": v}));
+            }
+            for (row, sides) in
+                [[("Top", "top", top), ("Bottom", "bottom", bottom)], [("Left", "left", left), ("Right", "right", right)]].into_iter().enumerate()
+            {
+                ui.horizontal(|ui| {
+                    for (label, key, value) in sides {
+                        if let Some(v) = number(ui, &format!("boardMargin-{key}-{row}"), label, value, 0.0..=20.0, 0.05, unit) {
+                            run(app, &ctx, "board.frame.set", json!({"frame": frame, "margin": {key: v}}));
+                        }
+                    }
+                });
+            }
         });
     });
 }

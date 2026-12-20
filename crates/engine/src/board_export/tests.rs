@@ -109,7 +109,7 @@ fn trim_marks_sit_outside_the_bleed_and_never_touch_the_trim() {
 
 #[test]
 fn a_spread_is_two_pages_that_meet_in_the_middle() {
-    let frame = Frame { id: 1, preset: Preset::ZineSpread, name: "Zine".into(), x: 50.0, y: 20.0, w: 1100.0, h: 850.0, slides: 1 };
+    let frame = Frame { id: 1, preset: Preset::ZineSpread, name: "Zine".into(), x: 50.0, y: 20.0, w: 1100.0, h: 850.0, slides: 1, margin: [0.0; 4] };
     let [l, r] = pages_of(&frame);
     assert_eq!(l.0 + l.2, r.0);
     assert_eq!(l.2 + r.2, frame.w);
