@@ -714,41 +714,6 @@ pub(crate) fn arrow_nudge(app: &mut LightcraftApp, ctx: &egui::Context) -> bool 
     used
 }
 
-/// The arrow keys in the Board view with a photo selected: nudge it 1 board unit (a pixel, or a hundredth of an inch),
-/// Shift 10. Whether the keys were used (then they do not reach the library's photo navigation).
-pub(crate) fn arrow_nudge(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
-    use egui::{Event, Modifiers};
-    if app.ui.view != crate::state::ViewMode::Board || app.ui.fullscreen || app.ui.board.gesture.is_some() {
-        return false;
-    }
-    let Pick::Photo(item) = app.ui.board.pick else { return false };
-    let plain = |m: &Modifiers| !(m.alt || m.ctrl || m.command || m.mac_cmd);
-    let step = |key: &Key| match key {
-        Key::ArrowLeft => Some((-1.0, 0.0)),
-        Key::ArrowRight => Some((1.0, 0.0)),
-        Key::ArrowUp => Some((0.0, -1.0)),
-        Key::ArrowDown => Some((0.0, 1.0)),
-        _ => None,
-    };
-    let (mut dx, mut dy, mut used) = (0.0, 0.0, false);
-    ctx.input_mut(|i| {
-        i.events.retain(|e| match e {
-            Event::Key { key, pressed, modifiers, .. } if plain(modifiers) && step(key).is_some() => {
-                if let (true, Some((x, y))) = (*pressed, step(key)) {
-                    let k = if modifiers.shift { 10.0 } else { 1.0 };
-                    (dx, dy, used) = (dx + x * k, dy + y * k, true);
-                }
-                false
-            }
-            _ => true,
-        });
-    });
-    if used && let Some(p) = app.session.boards.current().and_then(|b| b.active().photo(item).cloned()) {
-        run(app, ctx, "board.photo.move", json!({"item": item, "x": p.x + dx, "y": p.y + dy}));
-    }
-    used
-}
-
 /// Delete or Backspace in the Board view: takes the selected photo or frame off the board. Whether the key was used.
 pub(crate) fn delete_key(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
     if app.ui.view != crate::state::ViewMode::Board || app.ui.fullscreen {
