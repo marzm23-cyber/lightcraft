@@ -160,6 +160,9 @@ fn toolbar_ui(app: &mut LightcraftApp, ui: &mut Ui, bar: Rect) {
     let mut top = ui.new_child(egui::UiBuilder::new().max_rect(first).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let ui1 = &mut top;
     ui1.spacing_mut().item_spacing.x = 6.0;
+    if text_button(ui1, "boardBack", "← Back", false).clicked() {
+        run(app, ui1.ctx(), "view.photoGrid", json!({}));
+    }
     let Some(board) = board else {
         ui1.label(egui::RichText::new(crate::i18n::tr("No board open")).color(t.text_dim));
         if text_button(ui1, "boardNew", "New Board", false).clicked() {
@@ -427,7 +430,6 @@ fn canvas_ui(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect) {
     paint(app, ui, canvas, &layer, board.track);
     drop_target(app, ui, canvas, &layer);
     inspector::show(app, ui, canvas, &layer, board.track);
-    keys(app, ui);
     if layer.frames.is_empty() && layer.photos.is_empty() {
         let hint = if board.track == Track::Digital {
             "Add a frame above (IG carousel, border post, story or web), then drag photos here from the strip."
@@ -664,17 +666,6 @@ fn cursor(app: &LightcraftApp, ui: &Ui, resp: &egui::Response, canvas: Rect, lay
         Hit::Handle(..) => ctx.set_cursor_icon(if shift { CursorIcon::Crosshair } else { CursorIcon::ResizeNwSe }),
         Hit::Photo(_) | Hit::Frame(_) => ctx.set_cursor_icon(CursorIcon::Grab),
         Hit::Nothing => {}
-    }
-}
-
-/// Escape lets go of the selection. (Delete and Backspace go through the shortcuts, which hand them to
-/// [`delete_key`] in this view: they never reach the library's photos.)
-fn keys(app: &mut LightcraftApp, ui: &Ui) {
-    if crate::text_field::typing(ui.ctx()) || app.ui.dialog.is_some() {
-        return;
-    }
-    if ui.input(|i| i.key_pressed(Key::Escape)) && app.ui.board.pick != Pick::Nothing && app.ui.board.gesture.is_none() {
-        app.ui.board.pick = Pick::Nothing;
     }
 }
 

@@ -2455,6 +2455,13 @@ fn view_back_command(app: &mut LightcraftApp, ctx: &egui::Context) -> Result<Val
         panel(app, ctx, RightPanel::Crop, "Crop, Rotate, Geometry")?;
     } else if app.ui.view == ViewMode::People && app.ui.person_page.is_some() {
         app.ui.person_page = None;
+    } else if app.ui.view == ViewMode::Board {
+        // a selected photo or frame lets go first; the next Back leaves the board for the grid
+        if app.ui.board.pick != crate::panels::board::Pick::Nothing {
+            app.ui.board.pick = crate::panels::board::Pick::Nothing;
+        } else {
+            app.ui.view = ViewMode::PhotoGrid;
+        }
     } else if matches!(app.ui.view, ViewMode::Compare | ViewMode::Survey | ViewMode::Reference) {
         app.ui.view = ViewMode::Detail;
     } else if app.ui.view == ViewMode::Detail {
