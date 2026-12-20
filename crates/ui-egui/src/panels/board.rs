@@ -361,6 +361,9 @@ fn history_and_view_buttons(app: &mut LightcraftApp, ui: &mut Ui, _board: &Board
     if text_button(ui, "boardFillOnDrop", "Fill slot on drop", fill).clicked() {
         app.ui.board.fill_on_drop = !fill;
     }
+    if text_button(ui, "boardExport", "Export Frames…", false).clicked() {
+        run(app, ui.ctx(), "board.exportFrames", json!({}));
+    }
 }
 
 // ------------------------------------------------------------------------------ canvas
