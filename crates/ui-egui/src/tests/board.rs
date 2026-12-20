@@ -237,6 +237,10 @@ fn right_click_add_to_board_puts_the_photo_on_the_chosen_board_and_stays_in_the_
     assert_eq!(h.app.session.boards.get(second).map(|b| b.digital.photos.len()), Some(1), "it landed on the board that was named");
     assert_eq!(h.app.session.boards.get(first).map(|b| b.digital.photos.len()), Some(0));
     assert_eq!(h.app.session.boards.current_id(), Some(first), "the open board did not change");
+    assert_eq!(h.app.ui.view, ViewMode::PhotoGrid);
+}
+
+#[test]
 fn back_lets_go_of_the_selection_first_and_the_next_back_leaves_the_board_for_the_grid() {
     let (mut h, item) = with_photo();
     h.app.ui.board.pick = crate::panels::board::Pick::Photo(item);
