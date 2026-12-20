@@ -229,7 +229,7 @@ fn back_lets_go_of_the_selection_first_and_the_next_back_leaves_the_board_for_th
 #[test]
 fn the_back_button_in_the_board_toolbar_goes_to_the_grid() {
     let (mut h, _) = with_photo();
-    let r = h.request("ui.clickWidget", json!({"id": "button:boardBack"}), T);
+    let r = h.request("ui.clickWidget", json!({"id": "button:boardLeave"}), T);
     assert_eq!(r["ok"], true, "{r}");
     h.settle(T);
     assert_eq!(h.app.ui.view, ViewMode::PhotoGrid);

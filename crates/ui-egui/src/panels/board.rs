@@ -163,7 +163,7 @@ fn toolbar_ui(app: &mut LightcraftApp, ui: &mut Ui, bar: Rect) {
     let mut top = ui.new_child(egui::UiBuilder::new().max_rect(first).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let ui1 = &mut top;
     ui1.spacing_mut().item_spacing.x = 6.0;
-    if text_button(ui1, "boardBack", "← Back", false).clicked() {
+    if text_button(ui1, "boardLeave", "← Back", false).clicked() {
         run(app, ui1.ctx(), "view.photoGrid", json!({}));
     }
     let Some(board) = board else {
