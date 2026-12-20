@@ -4412,6 +4412,28 @@ fn the_wheel_scrolls_the_mask_settings_to_the_lens_blur_sliders() {
     assert!(panel.contains_rect(last), "the Transition slider {last:?} is out of the right panel {panel:?}");
 }
 
+/// Dodge and Burn by Brightness in the Masking panel: pick a band, Burn makes the mask, Lighter and Darker move it.
+#[test]
+fn dodge_and_burn_panel_picks_a_band_and_edits_the_mask() {
+    use lightcraft_develop::dodge_burn;
+    let mut h = detail("panel.masking");
+    click(&mut h, "dodgeBurnBand:2");
+    click(&mut h, "button:dodgeBurn:burn");
+    let d = develop(&h);
+    let made = dodge_burn::read(d.masks.last().expect("Burn makes a mask")).expect("a dodge and burn mask");
+    assert_eq!((made.band.index, made.band.count), (2, 7), "the picked band, of the default seven");
+    assert!(made.amount < 0.0 && !made.brush);
+    // the mask is selected, so the panel now edits it
+    h.settle(SETTLE);
+    click(&mut h, "button:dodgeBurnLighter");
+    let lighter = dodge_burn::read(develop(&h).masks.last().unwrap()).unwrap().amount;
+    assert!(lighter > made.amount, "Lighter raises the amount: {lighter} vs {}", made.amount);
+    click(&mut h, "dodgeBurnBand:4");
+    assert_eq!(dodge_burn::read(develop(&h).masks.last().unwrap()).unwrap().band.index, 4, "picking a band moves the mask to it");
+    click(&mut h, "button:dodgeBurnBands-9");
+    assert_eq!(dodge_burn::read(develop(&h).masks.last().unwrap()).unwrap().band.count, 9);
+}
+
 fn on_screen(h: &Headless, id: &str) -> usize {
     h.app.widgets.iter().filter(|(w, _)| w == id).count()
 }

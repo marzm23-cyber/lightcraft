@@ -131,6 +131,10 @@ pub fn encode_image(img: &Rgba8, o: &ExportOptions) -> Result<Vec<u8>, String> {
 /// Like [`encode_image`], embedding `meta` (already filtered by the policy) as EXIF + XMP.
 pub fn encode_with_metadata(img: &Rgba8, o: &ExportOptions, meta: Option<&Metadata>) -> Result<Vec<u8>, String> {
     let img = finish_8bit(img, o);
+    if let Some(c) = &o.cyanotype {
+        let gray = super::cyanotype::gray_from_rgba8(&img.data);
+        return encode_negative(c, o, img.width, img.height, &gray, meta);
+    }
     let space = o.effective_space();
     let profile = icc::write_named(named_space(space));
     let exif = meta.map(lightcraft_meta::write_exif);
@@ -283,10 +287,39 @@ pub fn encode_rendered(r: &lightcraft_pipeline::Rendered, o: &ExportOptions, met
     }
 }
 
+/// The cyanotype negative of the grey picture `gray`, as a 16-bit greyscale TIFF with no colour profile: a
+/// printer driver would otherwise convert the film values. `meta` keeps the resolution and the text fields.
+fn encode_negative(
+    c: &super::Cyanotype,
+    o: &ExportOptions,
+    width: usize,
+    height: usize,
+    gray: &[u16],
+    meta: Option<&Metadata>,
+) -> Result<Vec<u8>, String> {
+    if o.format != ExportFormat::Tiff {
+        return Err("a cyanotype negative is a TIFF".into());
+    }
+    c.check()?;
+    let negative = c.negative(width, height, gray);
+    let exif = meta.map(lightcraft_meta::write_exif);
+    let xmp = meta.map(|m| lightcraft_meta::write_xmp(m, None));
+    let meta = EncodeMeta { icc: None, exif: exif.as_deref(), xmp: xmp.as_deref(), ppi: Some(o.ppi) };
+    let e = EncodeImage::new(width as u32, height as u32, 1, Samples::U16(&negative));
+    encode::encode_tiff(&e, o.tiff_compression, &meta).map_err(|e| e.to_string())
+}
+
 /// Encode a high-bit-depth image (see [`encode_rendered`]).
 pub fn encode_deep(img: &DeepImage, o: &ExportOptions, meta: Option<&Metadata>) -> Result<Vec<u8>, String> {
     let meta_src = meta;
     let img = finish_deep(img, o);
+    if let Some(c) = &o.cyanotype {
+        let DeepSamples::U16(v) = &img.samples else {
+            return Err("a cyanotype negative needs a 16-bit render".into());
+        };
+        let gray = super::cyanotype::gray_from_rgb16(v);
+        return encode_negative(c, o, img.width, img.height, &gray, meta);
+    }
     let profile = match img.samples {
         DeepSamples::F32(_) => icc::write_matrix_trc(&img.space.rgb_space(), &lightcraft_codecs::Trc::Linear),
         DeepSamples::U16(_) => icc::write_named(named_space(img.space)),

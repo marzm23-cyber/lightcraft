@@ -105,7 +105,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Download Tag Model",
             [],
             None,
-            "{acknowledged: true} — download the tag model (about 605 MB, OpenAI's CLIP ViT-B/32, MIT licence) in the background; only after the user agreed to it. Watch visualTags.status; visualTags.model.cancel stops it (it resumes later) → {started, installed, downloading}",
+            "{acknowledged: true} — download the tag model (about 605 MB, LAION's CLIP ViT-B/32, MIT licence) in the background; only after the user agreed to it. Watch visualTags.status; visualTags.model.cancel stops it (it resumes later) → {started, installed, downloading}",
             always,
             |s, p| {
                 let c = "visualTags.model.download";

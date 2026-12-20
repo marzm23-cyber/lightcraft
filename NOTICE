@@ -46,9 +46,10 @@ crates/segment/src/tags (Suggest Tags) is a Rust implementation of the CLIP arch
 the CLIPModel of Hugging Face Transformers (https://github.com/huggingface/transformers,
 src/transformers/models/clip), Copyright The HuggingFace Team and OpenAI, licensed under the
 Apache License 2.0. It was modified by the LightCraft contributors (2026): rewritten in Rust on
-candle. The CLIP ViT-B/32 weights (openai/clip-vit-base-patch32) are not part of LightCraft and are
-never distributed with it. A user downloads them only when they choose to, under the MIT License
-of OpenAI's CLIP (https://github.com/openai/CLIP/blob/main/LICENSE). See docs/personal/visual-tags.md.
+candle. The CLIP ViT-B/32 weights (laion/CLIP-ViT-B-32-laion2B-s34B-b79K, trained with OpenCLIP) are not part
+of LightCraft and are never distributed with it. A user downloads them only when they choose to, under
+the MIT License of that model (https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K) and of
+OpenCLIP (https://github.com/mlfoundations/open_clip/blob/main/LICENSE). See docs/personal/visual-tags.md.
 
 AI denoise weights are not part of LightCraft and are never distributed with it.
 The default build offers user-supplied models only. The optional rawnind-model
