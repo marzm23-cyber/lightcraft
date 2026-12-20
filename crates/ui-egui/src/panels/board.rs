@@ -163,6 +163,9 @@ fn toolbar_ui(app: &mut LightcraftApp, ui: &mut Ui, bar: Rect) {
     let mut top = ui.new_child(egui::UiBuilder::new().max_rect(first).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let ui1 = &mut top;
     ui1.spacing_mut().item_spacing.x = 6.0;
+    if text_button(ui1, "boardLeave", "← Back", false).clicked() {
+        run(app, ui1.ctx(), "view.photoGrid", json!({}));
+    }
     let Some(board) = board else {
         ui1.label(egui::RichText::new(crate::i18n::tr("No board open")).color(t.text_dim));
         if text_button(ui1, "boardNew", "New Board", false).clicked() {
@@ -433,7 +436,6 @@ fn canvas_ui(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect) {
     paint(app, ui, canvas, &layer, board.track);
     drop_target(app, ui, canvas, &layer);
     inspector::show(app, ui, canvas, &layer, board.track);
-    keys(app, ui);
     if layer.frames.is_empty() && layer.photos.is_empty() {
         let hint = if board.track == Track::Digital {
             "Add a frame above (IG carousel, border post, story or web), then drag photos here from the strip."
@@ -677,17 +679,6 @@ fn cursor(app: &LightcraftApp, ui: &Ui, resp: &egui::Response, canvas: Rect, lay
     }
 }
 
-/// Escape lets go of the selection. (Delete and Backspace go through the shortcuts, which hand them to
-/// [`delete_key`] in this view: they never reach the library's photos.)
-fn keys(app: &mut LightcraftApp, ui: &Ui) {
-    if crate::text_field::typing(ui.ctx()) || app.ui.dialog.is_some() {
-        return;
-    }
-    if ui.input(|i| i.key_pressed(Key::Escape)) && app.ui.board.pick != Pick::Nothing && app.ui.board.gesture.is_none() {
-        app.ui.board.pick = Pick::Nothing;
-    }
-}
-
 /// The arrow keys in the Board view with a photo selected: nudge it 1 board unit (a pixel, or a hundredth of an inch),
 /// Shift 10. Whether the keys were used (then they do not reach the library's photo navigation).
 pub(crate) fn arrow_nudge(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
@@ -782,6 +773,7 @@ fn paint(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, trac
         Some(Gesture::Frame { start, to, .. }) => Some((start.id, (to.0 - start.x, to.1 - start.y), layer.photos_on(start.id))),
         _ => None,
     };
+    let mut shown_frames = Vec::with_capacity(layer.frames.len());
     for f in &layer.frames {
         let mut f = f.clone();
         if let Some((id, (dx, dy), _)) = &carried
@@ -790,6 +782,7 @@ fn paint(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, trac
             (f.x, f.y) = (f.x + dx, f.y + dy);
         }
         paint_frame(&painter, &t, &view, canvas, &f, track, app.ui.board.pick == Pick::Frame(f.id));
+        shown_frames.push(f);
     }
     let ppp = ui.ctx().pixels_per_point();
     for p in &layer.photos {
@@ -813,6 +806,10 @@ fn paint(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, trac
             paint_selection(&painter, &t, r);
         }
     }
+    // the seams between carousel slides go over the photos: a photo wider than one slide would hide them otherwise
+    for f in &shown_frames {
+        paint_seams(&painter, &view, canvas, f);
+    }
     if let Some(Gesture::Photo { corner: Some(c), now, .. }) = &gesture {
         let r = view.rect(canvas, (now.x, now.y, now.w, now.h));
         painter.circle_filled(c.of(r), 4.0, t.accent);
@@ -832,11 +829,6 @@ fn paint_frame(p: &egui::Painter, t: &Tokens, view: &View, canvas: Rect, f: &Fra
         return;
     }
     p.rect_filled(r, 0.0, t.chrome);
-    // slides of a carousel are shown joined, with a seam between them
-    for n in 1..f.slides {
-        let x = r.left() + r.width() * n as f32 / f.slides as f32;
-        p.add(egui::Shape::dashed_line(&[pos2(x, r.top()), pos2(x, r.bottom())], Stroke::new(1.0, t.text_dim), 6.0, 4.0));
-    }
     let stroke = if selected { Stroke::new(2.0, t.accent) } else { Stroke::new(1.0, t.divider) };
     p.rect_stroke(r, 0.0, stroke, StrokeKind::Outside);
     let unit = track.units();
@@ -844,6 +836,25 @@ fn paint_frame(p: &egui::Painter, t: &Tokens, view: &View, canvas: Rect, f: &Fra
     let label = format!("{} · {}", f.name, size);
     if r.width() > 40.0 {
         p.text(r.left_top() - vec2(0.0, 4.0), Align2::LEFT_BOTTOM, label, t.font(11.5), if selected { t.accent } else { t.text_dim });
+    }
+}
+
+/// The dashed line between two slides of a carousel. Drawn in two tones (a dark line with a light one on top) so it
+/// shows on a pale photo and on a dark one, and a little past the frame's top and bottom so it reads as a guide.
+fn paint_seams(p: &egui::Painter, view: &View, canvas: Rect, f: &Frame) {
+    if f.slides < 2 {
+        return;
+    }
+    let r = view.rect(canvas, (f.x, f.y, f.w, f.h));
+    if !r.intersects(canvas) {
+        return;
+    }
+    let (dark, light) = (Color32::from_black_alpha(190), Color32::from_white_alpha(235));
+    for n in 1..f.slides {
+        let x = r.left() + r.width() * n as f32 / f.slides as f32;
+        let line = [pos2(x, r.top() - 6.0), pos2(x, r.bottom() + 6.0)];
+        p.add(egui::Shape::dashed_line(&line, Stroke::new(3.0, dark), 8.0, 5.0));
+        p.add(egui::Shape::dashed_line(&line, Stroke::new(1.5, light), 8.0, 5.0));
     }
 }
 
