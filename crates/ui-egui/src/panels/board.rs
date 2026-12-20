@@ -34,7 +34,6 @@ use crate::widgets::{register, text_button};
 
 pub(crate) mod geometry;
 mod inspector;
-pub mod list;
 
 use geometry::{Corner, View};
 
@@ -91,7 +90,7 @@ pub struct BoardUi {
     pub pick: Pick,
     gesture: Option<Gesture>,
     /// The name being typed for the open board.
-    pub renaming: Option<String>,
+    pub renaming: Option<(u64, String)>,
     /// Snap edges (toolbar toggle, on by default) and Fill slot on drop (off by default). Not saved.
     pub snap: bool,
     pub fill_on_drop: bool,

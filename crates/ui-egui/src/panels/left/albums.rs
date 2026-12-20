@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use super::boards::{BoardKids, board_key, boards_by_folder, open_board};
 use super::rows::{
     AlbumDrag, MAX_DEPTH, MenuAt, Said, SideEvent, SideRow, SideSpec, entry, host_menu, rule, set_tree_open, set_tree_open_with, side_list, submenu,
     tree_inside, tree_open,
@@ -32,7 +33,8 @@ pub(crate) fn albums_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, reveal: Op
     let now = (app.session.clock)();
     let counts = app.caches.album_counts(cat, app.session.library_generation(), &now, ui.ctx());
     let target = app.session.target_album.filter(|t| cat.album(*t).is_some()).or_else(|| cat.quick_collection());
-    flatten(app, ui, &kids, &counts, target, None, 0, &open_to, &mut rows, &mut meta, None);
+    let boards = boards_by_folder(app);
+    flatten(app, ui, &kids, &boards, &counts, target, None, 0, &open_to, &mut rows, &mut meta, None);
     let selected = meta.iter().find(|(_, m)| !m.album.folder && app.session.source == LibrarySource::Album(m.album.id)).map(|(key, _)| key.clone());
     let spec = SideSpec::new(salt, crate::i18n::tr("Albums"), app.ui.show_counts).selected(selected.as_deref()).album_drag();
     let out = side_list(ui, spec, rows);
@@ -47,6 +49,11 @@ pub(crate) fn albums_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, reveal: Op
                 }
             }
             SideEvent::Activate(key) => {
+                // a board filed in a folder opens in the Board view
+                if let Some(board) = key.strip_prefix("board:").and_then(|n| n.parse::<u64>().ok()) {
+                    open_board(app, board);
+                    continue;
+                }
                 let Some(m) = meta.get(key) else { continue };
                 if m.album.folder {
                     // a folder is no source, so its row folds it too; the triangle is the same click, aimed
@@ -58,7 +65,7 @@ pub(crate) fn albums_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, reveal: Op
                 }
             }
             SideEvent::Menu { key, at } => {
-                if meta.contains_key(key) {
+                if meta.contains_key(key) || key.starts_with("board:") {
                     request = Some((key.clone(), MenuAt::Point(*at)));
                 }
             }
@@ -99,7 +106,9 @@ pub(crate) fn albums_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, reveal: Op
         }
     }
     host_menu(ui, salt, crate::i18n::tr("Album"), out.response.as_ref(), request, |ui, key| {
-        if let Some(m) = meta.get(key) {
+        if let Some(board) = key.strip_prefix("board:").and_then(|n| n.parse::<u64>().ok()) {
+            super::boards::board_menu(app, ui, board);
+        } else if let Some(m) = meta.get(key) {
             folder_menu(app, ui, &m.album);
         }
     });
@@ -126,6 +135,7 @@ fn flatten(
     app: &mut LightcraftApp,
     ui: &egui::Ui,
     all: &AlbumKids,
+    boards: &BoardKids,
     counts: &HashMap<AlbumId, usize>,
     target: Option<AlbumId>,
     parent: Option<AlbumId>,
@@ -150,7 +160,7 @@ fn flatten(
                 open = true;
                 set_tree_open(ui, open_id, true);
             }
-            let has_children = all.get(&Some(a.id)).is_some_and(|v| !v.is_empty());
+            let has_children = all.get(&Some(a.id)).is_some_and(|v| !v.is_empty()) || boards.contains_key(&Some(a.id.0));
             let id = format!("folder:{}", a.id.0);
             let mut row = SideRow::new(id.clone(), "folder", a.name.clone()).depth(depth);
             if has_children {
@@ -159,7 +169,13 @@ fn flatten(
             rows.push(row);
             meta.insert(id, Meta { album: a.clone(), depth, open_id: has_children.then_some(open_id), open, problems: false });
             if open && has_children {
-                flatten(app, ui, all, counts, target, Some(a.id), depth + 1, open_to, rows, meta, inside);
+                flatten(app, ui, all, boards, counts, target, Some(a.id), depth + 1, open_to, rows, meta, inside);
+                // the boards filed in this folder, after its albums
+                for (id, name, frames, photos) in boards.get(&Some(a.id.0)).into_iter().flatten() {
+                    let key = board_key(*id);
+                    let detail = crate::i18n::tr_format!("{frames} frames · {photos} photos", frames = frames, photos = photos);
+                    rows.push(SideRow::new(key, "image", name.clone()).depth(depth + 1).tip(detail));
+                }
             }
         } else {
             let icon = if a.is_smart() { "sparkles" } else { "bookmark" };

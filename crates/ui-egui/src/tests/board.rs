@@ -212,3 +212,24 @@ fn arrow_keys_nudge_the_selected_photo_one_unit_and_shift_ten() {
     assert_eq!(placed(&h).y, before.y + 10.0);
     assert_eq!(h.app.session.active(), active, "the library's current photo did not change");
 }
+
+#[test]
+fn the_boards_section_lists_boards_by_folder_and_a_click_opens_one_in_the_board_view() {
+    let mut h = board();
+    let folder = h.app.session.execute("album.create", &json!({"name": "Trips", "folder": true})).unwrap()["id"].as_u64().unwrap();
+    let filed = cmd(&mut h, "board.new", json!({"name": "Filed", "folder": folder}))["board"]["id"].as_u64().unwrap();
+    let loose = cmd(&mut h, "board.new", json!({"name": "Loose"}))["board"]["id"].as_u64().unwrap();
+    h.app.run("view.photoGrid", json!({})).unwrap();
+    h.app.ui.left_panel = true;
+    h.settle(T);
+    let has = |h: &Headless, id: &str| h.app.widgets.iter().any(|(w, _)| w.ends_with(id));
+    assert!(has(&h, &format!("board:{loose}")), "a loose board is a row of the Boards section");
+    // a click on a row opens it in the Board view
+    let r = h.request("ui.clickWidget", json!({"id": format!("source:board:{loose}")}), T);
+    assert_eq!(r["ok"], true, "{r}");
+    h.settle(T);
+    assert_eq!(h.app.ui.view, ViewMode::Board);
+    assert_eq!(h.app.session.boards.current_id(), Some(loose));
+    // and the one in a folder is listed, under the folder
+    assert!(has(&h, &format!("board:{filed}")), "the filed board is listed inside its folder");
+}

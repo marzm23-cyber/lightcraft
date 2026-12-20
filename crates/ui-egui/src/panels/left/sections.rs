@@ -334,6 +334,9 @@ fn header_button(section: SidebarSection) -> Option<HeaderButton> {
         SidebarSection::Albums => {
             Some(HeaderButton { id: "albumNew", icon: Icon::Plus, tooltip: "Create Album", action: HeaderAction::Menu(new_album_menu) })
         }
+        SidebarSection::Boards => {
+            Some(HeaderButton { id: "boardNew", icon: Icon::Plus, tooltip: "Create Board", action: HeaderAction::Run(new_board) })
+        }
         SidebarSection::Keywords => {
             Some(HeaderButton { id: "keywordNew", icon: Icon::Plus, tooltip: "Create Keyword Tag", action: HeaderAction::Run(new_keyword) })
         }
@@ -377,6 +380,16 @@ fn new_keyword(app: &mut LightcraftApp, _ctx: &egui::Context) {
         *reveal = true;
     }
     app.ui.dialog = Some(dialog);
+}
+
+/// The Boards header's plus: a new board, opened in the Board view.
+fn new_board(app: &mut LightcraftApp, ctx: &egui::Context) {
+    match app.run("board.new", json!({})) {
+        Ok(_) => {
+            let _ = app.run("view.board", json!({}));
+        }
+        Err(e) => app.toast_error(ctx, e),
+    }
 }
 
 /// The menu of a section's header (`on`) and of the My Photos title (`None`): hide this section,
