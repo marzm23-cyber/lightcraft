@@ -672,6 +672,10 @@ pub fn handle(app: &mut LightcraftApp, ctx: &egui::Context) {
     if keyboard_owned(app, ctx) || app.recording_shortcut.is_some() || app.ui.name_edit.is_some() {
         return;
     }
+    // on the board, the arrows nudge the selected photo instead of stepping through the library
+    if crate::panels::board::arrow_nudge(app, ctx) {
+        return;
+    }
     // The arrows the pointer over a value readout took from the sliders go back to the shortcuts. With a nudge
     // waiting they run after the panels drew, so the nudge lands on the photo that is on screen first.
     if nudged {

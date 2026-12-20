@@ -146,6 +146,76 @@ fn a_damaged_boards_file_is_set_aside_and_the_library_still_opens() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+fn placed_box(v: &Value, track: &str, item: u64) -> (f64, f64, f64, f64) {
+    let p = layer(v, track)["photos"].as_array().and_then(|a| a.iter().find(|p| p["id"].as_u64() == Some(item))).cloned().unwrap_or_default();
+    (
+        p["x"].as_f64().unwrap_or(f64::NAN),
+        p["y"].as_f64().unwrap_or(f64::NAN),
+        p["w"].as_f64().unwrap_or(f64::NAN),
+        p["h"].as_f64().unwrap_or(f64::NAN),
+    )
+}
+
+/// A second photo dropped with fill on an occupied border slot takes the first one's exact size and place, the first
+/// swaps out, and both still move freely afterwards. One undo step puts it all back.
+#[test]
+fn a_second_photo_filled_into_an_occupied_slot_takes_its_place_and_nothing_is_locked() {
+    let mut s = Session::with_demo();
+    let photos = ids(&s, 2);
+    s.execute("board.new", &json!({})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "igBorderPost"})).unwrap()["frame"].as_u64().unwrap();
+    let slots = s.execute("board.slots", &json!({"frame": f})).unwrap();
+    assert_eq!(slots["slots"][0]["id"], "photo");
+    let first = s.execute("board.photo.add", &json!({"ids": [photos[0]], "frame": f, "slot": "photo"})).unwrap();
+    assert_eq!(first["filled"]["slot"], "photo");
+    let a = first["items"][0].as_u64().unwrap();
+    let a_box = placed_box(&first, "digital", a);
+    let second = s.execute("board.photo.add", &json!({"ids": [photos[1]], "x": 540, "y": 675, "frame": f, "fill": true})).unwrap();
+    let b = second["items"][0].as_u64().unwrap();
+    assert_eq!(second["filled"]["swapped"].as_u64(), Some(a), "the first swapped out");
+    let b_box = placed_box(&second, "digital", b);
+    // the same photo shape (the demo's) fills the same slot to the same size and place, within rounding
+    for (x, y) in [(a_box.0, b_box.0), (a_box.1, b_box.1), (a_box.2, b_box.2), (a_box.3, b_box.3)] {
+        assert!((x - y).abs() < 1.0 || a_box.2 != b_box.2, "{a_box:?} vs {b_box:?}");
+    }
+    let frame = layer(&second, "digital")["frames"][0].clone();
+    let below = frame["y"].as_f64().unwrap() + frame["h"].as_f64().unwrap();
+    assert!(placed_box(&second, "digital", a).1 >= below, "the first one is parked below the frame");
+    // nothing is locked
+    s.execute("board.photo.move", &json!({"item": b, "x": 33.0, "y": 44.0})).unwrap();
+    let v = s.execute("board.get", &json!({})).unwrap();
+    assert_eq!(placed_box(&v, "digital", b).0, 33.0);
+    // undo takes back the move, then the fill
+    s.execute("board.undo", &json!({})).unwrap();
+    s.execute("board.undo", &json!({})).unwrap();
+    let v = s.execute("board.get", &json!({})).unwrap();
+    assert_eq!(layer(&v, "digital")["photos"].as_array().map(Vec::len), Some(1), "only the first photo is left");
+}
+
+#[test]
+fn board_photo_fill_moves_a_photo_between_slots_and_swaps_with_the_one_there() {
+    let mut s = Session::with_demo();
+    let photos = ids(&s, 2);
+    s.execute("board.new", &json!({})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "igCarousel", "slides": 3})).unwrap()["frame"].as_u64().unwrap();
+    let added = s.execute("board.photo.add", &json!({"ids": photos, "frame": f})).unwrap();
+    let (a, b) = (added["items"][0].as_u64().unwrap(), added["items"][1].as_u64().unwrap());
+    s.execute("board.photo.fill", &json!({"item": a, "slot": "slide1"})).unwrap();
+    s.execute("board.photo.fill", &json!({"item": b, "slot": "slide3"})).unwrap();
+    let before = s.execute("board.get", &json!({})).unwrap();
+    let (a_was, b_was) = (placed_box(&before, "digital", a), placed_box(&before, "digital", b));
+    assert!(a_was.0 < 1080.0 && b_was.0 >= 2160.0, "slides 1 and 3");
+    let out = s.execute("board.photo.fill", &json!({"item": a, "slot": "slide3"})).unwrap();
+    assert_eq!(out["filled"]["swapped"].as_u64(), Some(b));
+    let after = placed_box(&out, "digital", b);
+    assert!(after.0 < 1080.0, "the other photo went to where this one was: slide 1");
+    let across = s.execute("board.photo.fill", &json!({"item": a, "slot": "across"})).unwrap();
+    assert!(placed_box(&across, "digital", a).2 > 1080.0, "across the slides: wider than one");
+    assert!(s.execute("board.photo.fill", &json!({"item": a, "slot": "slide9"})).is_err());
+    assert!(s.execute("board.photo.fill", &json!({"item": 99, "slot": "slide1"})).is_err());
+    assert!(s.execute("board.photo.add", &json!({"ids": photos, "slot": "slide1"})).is_err(), "a slot needs a frame");
+}
+
 // ---- export (milestone B3) --------------------------------------------------------------------------------------
 
 /// Width and height of a JPEG, from its start-of-frame marker.

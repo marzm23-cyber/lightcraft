@@ -117,6 +117,26 @@ pub fn corner_at(r: Rect, p: Pos2, reach: f32) -> Option<Corner> {
         .map(|(c, _)| c)
 }
 
+/// The corner of the box `(x, y, w, h)` that stays put while `dragged` is dragged: the one across from it.
+pub fn fixed_point((x, y, w, h): (f64, f64, f64, f64), dragged: Corner) -> (f64, f64) {
+    match dragged.opposite() {
+        Corner::TopLeft => (x, y),
+        Corner::TopRight => (x + w, y),
+        Corner::BottomLeft => (x, y + h),
+        Corner::BottomRight => (x + w, y + h),
+    }
+}
+
+/// Which way the dragged `corner` lies from the fixed one on each axis: `1` for right or below, `-1` for left or above.
+pub fn signs(corner: Corner) -> (f64, f64) {
+    match corner {
+        Corner::TopLeft => (-1.0, -1.0),
+        Corner::TopRight => (1.0, -1.0),
+        Corner::BottomLeft => (-1.0, 1.0),
+        Corner::BottomRight => (1.0, 1.0),
+    }
+}
+
 /// The width a photo takes when `corner` of its box `(x, y, w, h)` is dragged to the board point `to`, the proportions
 /// (`ratio`: width over height) kept: whichever of the pointer's two distances from the fixed corner asks for the larger
 /// box rules, so the box follows the pointer on a diagonal and grows when it is pulled out on either axis.
@@ -223,6 +243,18 @@ mod tests {
         // top left: the fixed corner is the bottom right
         assert!(locked_width(start, Corner::TopLeft, (0.0, 0.0), ratio) > 200.0);
         assert_eq!(locked_width(start, Corner::TopLeft, (900.0, 900.0), ratio), MIN_SIDE);
+    }
+
+    #[test]
+    fn the_fixed_point_and_the_signs_agree_on_which_corner_is_dragged() {
+        let r = (100.0, 100.0, 200.0, 100.0);
+        for c in Corner::ALL {
+            let (fx, fy) = fixed_point(r, c);
+            let (sx, sy) = signs(c);
+            let moving = (fx + sx * r.2, fy + sy * r.3);
+            let at = c.of(Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 100.0)));
+            assert_eq!(moving, (f64::from(at.x), f64::from(at.y)), "{c:?}");
+        }
     }
 
     #[test]
