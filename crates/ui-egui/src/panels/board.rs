@@ -837,6 +837,11 @@ fn paint_frame(p: &egui::Painter, t: &Tokens, view: &View, canvas: Rect, f: &Fra
         let (a, b, c, d) = (live.left_top(), live.right_top(), live.right_bottom(), live.left_bottom());
         p.add(egui::Shape::dashed_line(&[a, b, c, d, a], Stroke::new(1.0, t.accent), 5.0, 4.0));
     }
+    // the gutter of a spread: a shaded band down the fold, between the two pages
+    if f.gutter > 0.0 {
+        let band = view.rect(canvas, (f.x + (f.w - f.gutter) / 2.0, f.y, f.gutter, f.h));
+        p.rect_filled(band, 0.0, t.accent.gamma_multiply(0.18));
+    }
     let unit = track.units();
     let size = format!("{} × {} {}", trim(f.w / unit), trim(f.h / unit), track.unit_name());
     let label = format!("{} · {}", f.name, size);

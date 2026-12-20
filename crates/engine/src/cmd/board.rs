@@ -258,6 +258,7 @@ fn frame_set(s: &mut Session, p: &Value) -> Result<Value> {
         _ => return Err(bad(ID, "give both `width` and `height`, or neither")),
     };
     let margin = margin_param(p).map_err(|e| bad(ID, e))?;
+    let gutter = opt_num(p, "gutter", ID)?;
     s.boards
         .edit(id, |b| {
             let l = b.layer_mut(track);
@@ -266,6 +267,9 @@ fn frame_set(s: &mut Session, p: &Value) -> Result<Value> {
                 // a number sets every side; an object sets the sides it names and keeps the others
                 let now = l.frame(frame).map_or([0.0; 4], |f| f.margin.map(|v| v / track.units()));
                 l.set_margin(track, frame, [m[0].unwrap_or(now[0]), m[1].unwrap_or(now[1]), m[2].unwrap_or(now[2]), m[3].unwrap_or(now[3])])?;
+            }
+            if let Some(g) = gutter {
+                l.set_gutter(track, frame, g)?;
             }
             Ok(())
         })
@@ -542,7 +546,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "{board?, preset: igCarousel|igBorderPost|story|web (digital) | printBorder|zineSpread|bookSpread (print) | custom, slides?: 1..20 (igCarousel, default 2), width?, height? (custom and printBorder, in px or inches; both or neither), x?, y? (board units; both or neither: default is right of the frames already there), name?} → board.get + {frame}",
             always, frame_add),
         cmd!(query "board.frame.move", "Move Board Frame", [], None, "{board?, frame, x, y, withPhotos?: true} — photos whose centre is on the frame come along → board.get", always, frame_move),
-        cmd!(query "board.frame.set", "Change Board Frame", [], None, "{board?, frame, name?, slides? (carousel), width?, height? (custom, printBorder), margin? (print: inches, a number or {top,right,bottom,left})} → board.get", always, frame_set),
+        cmd!(query "board.frame.set", "Change Board Frame", [], None, "{board?, frame, name?, slides? (carousel), width?, height? (custom, printBorder), margin? (print: inches, a number or {top,right,bottom,left}), gutter? (zine/book spread: inches)} → board.get", always, frame_set),
         cmd!(query "board.frame.delete", "Delete Board Frame", [], None, "{board?, frame, withPhotos?: false} → board.get + {photosRemoved}", always, frame_delete),
         cmd!(query "board.frame.duplicate", "Duplicate Board Frame", [], None, "{board?, frame} — the frame and its photos, to its right → board.get + {frame, items}", always, frame_duplicate),
         cmd!(query "board.photo.add", "Add Photos to Board", [], None,

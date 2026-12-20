@@ -231,6 +231,10 @@ pub struct Frame {
     /// them. All zero for any frame without margins (and always on a digital track).
     #[serde(default)]
     pub margin: [f64; 4],
+    /// The gutter of a zine or book spread, in board units: the gap down the middle between the two pages, centred on the
+    /// fold. The left and right slots, and so the snap lines, stop at its edges. Zero for any other frame.
+    #[serde(default)]
+    pub gutter: f64,
 }
 
 fn one() -> u32 {
@@ -249,7 +253,12 @@ impl Frame {
     /// Whether the margins are numbers, not negative, and leave at least a fifth of each side.
     pub fn margin_fits(&self) -> bool {
         let [t, r, b, l] = self.margin;
-        self.margin.iter().all(|m| m.is_finite() && *m >= 0.0) && l + r <= self.w * 0.8 && t + b <= self.h * 0.8
+        self.margin.iter().all(|m| m.is_finite() && *m >= 0.0)
+            && l + r <= self.w * 0.8
+            && t + b <= self.h * 0.8
+            && self.gutter.is_finite()
+            && self.gutter >= 0.0
+            && self.gutter <= (self.w - l - r).max(0.0) / 2.0
     }
 
     /// The frame inside its margins: x, y, width, height.
@@ -466,6 +475,7 @@ impl Layer {
             h,
             slides: if preset == Preset::IgCarousel { slides.clamp(1, MAX_SLIDES) } else { 1 },
             margin: [0.0; 4],
+            gutter: 0.0,
         };
         if !frame.valid() {
             return Err("that frame's size or place is out of range".into());
@@ -537,6 +547,20 @@ impl Layer {
         next.margin = margin.map(|m| m * track.units());
         if !next.margin_fits() {
             return Err("those margins leave too little of the frame (at most 80% of a side)".into());
+        }
+        *self.frame_mut(id)? = next;
+        Ok(())
+    }
+
+    /// Sets the gutter of a zine or book spread, in the track's unit (inches). One undo step through [`Boards::edit`].
+    pub fn set_gutter(&mut self, track: Track, id: u32, gutter: f64) -> Result<(), String> {
+        let mut next = self.frame(id).cloned().ok_or_else(|| format!("no frame {id} on this track"))?;
+        if !matches!(next.preset, Preset::ZineSpread | Preset::BookSpread) {
+            return Err("a gutter is for zine and book spreads".into());
+        }
+        next.gutter = gutter * track.units();
+        if !next.margin_fits() {
+            return Err("that gutter is too wide (at most half the space inside the margins)".into());
         }
         *self.frame_mut(id)? = next;
         Ok(())
@@ -726,6 +750,7 @@ impl Layer {
             f.name = clean_name(&f.name).unwrap_or_else(|_| f.preset.label().to_string());
             if !f.margin_fits() {
                 f.margin = [0.0; 4];
+                f.gutter = 0.0;
             }
         }
         let used = self.frames.iter().map(|f| f.id).chain(self.photos.iter().map(|p| p.id)).max().unwrap_or(0);

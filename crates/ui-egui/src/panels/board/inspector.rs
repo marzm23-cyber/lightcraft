@@ -77,6 +77,11 @@ fn margins(app: &mut LightcraftApp, ui: &mut Ui, canvas: Rect, layer: &Layer, fr
                     }
                 });
             }
+            // the gap down the middle of a zine or book spread
+            let spread = matches!(f.preset, lightcraft_engine::board::Preset::ZineSpread | lightcraft_engine::board::Preset::BookSpread);
+            if let Some(v) = spread.then(|| number(ui, "boardGutter", "Gutter", f.gutter / u, 0.0..=10.0, 0.05, unit)).flatten() {
+                run(app, &ctx, "board.frame.set", json!({"frame": frame, "gutter": v}));
+            }
         });
     });
 }

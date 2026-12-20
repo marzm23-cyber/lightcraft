@@ -10,7 +10,7 @@
 //! | IG carousel | `across` (every slide, when there are two or more), `slide1` … `slideN` |
 //! | IG border post | `photo`: the photo area, inside a border of [`BORDER_FRACTION`] of the shorter side |
 //! | Print with border | `inside`: inside a border of [`PRINT_BORDER_INCHES`]; `corner`: a small photo in its bottom right |
-//! | Zine and book spread | `spread`, `left`, `right` |
+//! | Zine and book spread | `spread`, `left`, `right` (the pages stop at the edges of the gutter, when it has one) |
 //! | Story, Web, Custom | `full` |
 
 use super::{FRAME_GAP, Frame, Layer, MIN_SIDE, PRINT_UNITS_PER_INCH, Placed, Preset, fit_inside, in_range};
@@ -86,11 +86,12 @@ pub fn slots(f: &Frame) -> Vec<Slot> {
             vec![Slot::new("inside", "Inside border", inside), Slot::new("corner", "Corner small", corner)]
         }
         Preset::ZineSpread | Preset::BookSpread => {
-            let half = lw / 2.0;
+            // each page is half of what is left once the gutter is taken out of the middle
+            let page = (lw - f.gutter) / 2.0;
             vec![
                 Slot::new("spread", "Full spread", whole),
-                Slot::new("left", "Left page", (lx, ly, half, lh)),
-                Slot::new("right", "Right page", (lx + half, ly, half, lh)),
+                Slot::new("left", "Left page", (lx, ly, page, lh)),
+                Slot::new("right", "Right page", (lx + page + f.gutter, ly, page, lh)),
             ]
         }
         Preset::Story | Preset::Web | Preset::Custom => vec![Slot::new("full", "Full frame", whole)],
@@ -211,6 +212,45 @@ mod tests {
                 assert!(s.w > 0.0 && s.h > 0.0);
             }
         }
+    }
+
+    fn print_spread() -> (Layer, u32) {
+        let mut l = Layer::default();
+        let f = l.add_frame(Track::Print, Preset::ZineSpread, None, Some((0.0, 0.0)), 1, None).unwrap();
+        (l, f)
+    }
+
+    #[test]
+    fn a_gutter_opens_a_gap_down_the_middle_of_a_spread_and_nothing_else_moves() {
+        let (mut l, f) = print_spread();
+        let pages = |l: &Layer| {
+            let s = slots(l.frame(f).unwrap());
+            (s[1].clone(), s[2].clone(), s[0].clone())
+        };
+        let (l0, r0, whole0) = pages(&l);
+        assert!((l0.x + l0.w - r0.x).abs() < 1e-9, "no gutter: the pages meet");
+        l.set_gutter(Track::Print, f, 0.5).unwrap();
+        let (left, right, whole) = pages(&l);
+        assert!(right.x - (left.x + left.w) > 0.0, "a gap between the pages");
+        assert!(left.w < l0.w && (left.w - right.w).abs() < 1e-9, "both pages narrower, and the same");
+        let fold = whole.x + whole.w / 2.0;
+        assert!((fold - (left.x + left.w + right.x) / 2.0).abs() < 1e-9, "the gap is centred on the fold");
+        assert_eq!((whole.x, whole.w), (whole0.x, whole0.w), "the full-spread slot is unchanged");
+        assert!(left.x >= whole.x && right.x + right.w <= whole.x + whole.w + 1e-9);
+        // the snap lines follow: both edges of the gap are lines, and the old page edge is gone
+        let ls = super::super::snap::lines(&l, None);
+        assert!(ls.xs.contains(&(left.x + left.w)) && ls.xs.contains(&right.x));
+    }
+
+    #[test]
+    fn a_gutter_is_only_for_spreads_and_never_swallows_the_pages() {
+        let (mut l, f) = print_spread();
+        assert!(l.set_gutter(Track::Print, f, 50.0).is_err(), "wider than the spread");
+        assert!(l.set_gutter(Track::Print, f, -1.0).is_err());
+        assert!(l.set_gutter(Track::Print, f, f64::NAN).is_err());
+        assert_eq!(l.frame(f).unwrap().gutter, 0.0, "a refused gutter changes nothing");
+        let (mut d, g) = layer(Preset::IgBorderPost, 1);
+        assert!(d.set_gutter(Track::Digital, g, 1.0).is_err());
     }
 
     #[test]

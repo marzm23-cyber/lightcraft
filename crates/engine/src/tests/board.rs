@@ -247,6 +247,29 @@ fn print_margins_pull_the_slots_inside_and_digital_frames_have_none() {
     assert!(s.execute("board.frame.set", &json!({"frame": d, "margin": 0.5})).is_err());
 }
 
+/// A spread's gutter: set by command, the page slots move apart, undo takes it back, and other frames refuse it.
+#[test]
+fn a_spread_gutter_splits_the_page_slots_and_other_frames_refuse_it() {
+    let mut s = Session::with_demo();
+    s.execute("board.new", &json!({"track": "print"})).unwrap();
+    let f = s.execute("board.frame.add", &json!({"preset": "bookSpread"})).unwrap()["frame"].as_u64().unwrap();
+    let page = |s: &mut Session, id: &str| {
+        let v = s.execute("board.slots", &json!({"frame": f})).unwrap();
+        v["slots"].as_array().unwrap().iter().find(|x| x["id"] == id).cloned().unwrap()
+    };
+    let n = |v: &Value, k: &str| v[k].as_f64().unwrap();
+    let (l0, r0) = (page(&mut s, "left"), page(&mut s, "right"));
+    s.execute("board.frame.set", &json!({"frame": f, "gutter": 0.4})).unwrap();
+    let (l1, r1) = (page(&mut s, "left"), page(&mut s, "right"));
+    assert!(n(&r1, "x") - (n(&l1, "x") + n(&l1, "w")) > 0.0, "a gap between the pages");
+    assert!(n(&l1, "w") < n(&l0, "w") && n(&r1, "x") > n(&r0, "x"));
+    assert!(s.execute("board.frame.set", &json!({"frame": f, "gutter": 99.0})).is_err());
+    s.execute("board.undo", &json!({})).unwrap();
+    assert_eq!(n(&page(&mut s, "left"), "w"), n(&l0, "w"), "undo closes it");
+    let c = s.execute("board.frame.add", &json!({"preset": "printBorder"})).unwrap()["frame"].as_u64().unwrap();
+    assert!(s.execute("board.frame.set", &json!({"frame": c, "gutter": 0.4})).is_err());
+}
+
 // ---- export (milestone B3) --------------------------------------------------------------------------------------
 
 /// Width and height of a JPEG, from its start-of-frame marker.
