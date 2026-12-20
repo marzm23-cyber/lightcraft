@@ -764,6 +764,10 @@ pub struct Board {
     pub digital: Layer,
     #[serde(default)]
     pub print: Layer,
+    /// The album folder the board is filed in (an album's id with `folder` set), or none for the top level. Kept here and
+    /// not in the catalog: a folder that no longer exists reads as the top level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<u64>,
 }
 
 impl Board {
@@ -891,10 +895,17 @@ impl Boards {
         let step = Step::All { boards: self.boards.clone(), current: self.current };
         self.next_id = self.next_id.max(self.boards.iter().map(|b| b.id).max().unwrap_or(0)) + 1;
         let id = self.next_id;
-        self.boards.push(Board { id, name, track, digital: Layer::default(), print: Layer::default() });
+        self.boards.push(Board { id, name, track, digital: Layer::default(), print: Layer::default(), parent: None });
         self.current = Some(id);
         self.remember(step);
         Ok(id)
+    }
+
+    /// Files a board just made in a folder, inside the undo step that made it.
+    pub fn file_in_place(&mut self, id: u64, parent: Option<u64>) {
+        if let Some(b) = self.boards.iter_mut().find(|b| b.id == id) {
+            b.parent = parent;
+        }
     }
 
     /// "Board 1", "Board 2"… the first one no board has.

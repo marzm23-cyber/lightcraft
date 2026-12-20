@@ -97,7 +97,7 @@ fn list(s: &mut Session, _: &Value) -> Result<Value> {
         .map(|b| {
             let n = |f: fn(&Board) -> usize| f(b);
             json!({
-                "id": b.id, "name": b.name, "track": b.track.id(),
+                "id": b.id, "name": b.name, "track": b.track.id(), "folder": b.parent,
                 "frames": n(|b| b.digital.frames.len() + b.print.frames.len()),
                 "photos": n(|b| b.digital.photos.len() + b.print.photos.len()),
             })
@@ -117,7 +117,12 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
         None => Track::Digital,
         Some(t) => Track::parse(t).ok_or_else(|| bad(ID, "`track` is digital or print"))?,
     };
+    let folder = folder_param(s, p, ID)?;
     let id = s.boards.create(opt_str(p, "name", ID)?, track).map_err(|e| bad(ID, e))?;
+    if let Some(folder) = folder {
+        // filed straight away: the creation is the one undo step, so the filing is not a second one
+        s.boards.file_in_place(id, folder);
+    }
     saved(s)?;
     state(s, id, json!({}))
 }
@@ -138,6 +143,36 @@ fn rename(s: &mut Session, p: &Value) -> Result<Value> {
     s.boards
         .edit(id, |b| {
             b.name = name;
+            Ok(())
+        })
+        .map_err(|e| bad(ID, e))?;
+    saved(s)?;
+    state(s, id, json!({}))
+}
+
+/// `folder`: an album folder's id, or null for the top level; `None` when the call does not say. Errors for an id that is
+/// no folder.
+fn folder_param(s: &Session, p: &Value, cmd: &str) -> Result<Option<Option<u64>>> {
+    match p.get("folder") {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(v) => {
+            let id = v.as_u64().ok_or_else(|| bad(cmd, "`folder` is an album folder's id, or null for the top level"))?;
+            match s.catalog.album(lightcraft_catalog::AlbumId(id)) {
+                Some(a) if a.folder => Ok(Some(Some(id))),
+                _ => Err(bad(cmd, format!("no album folder {id}"))),
+            }
+        }
+    }
+}
+
+fn move_to_folder(s: &mut Session, p: &Value) -> Result<Value> {
+    const ID: &str = "board.move";
+    let id = board_id(s, p, ID)?;
+    let folder = folder_param(s, p, ID)?.ok_or_else(|| bad(ID, "missing `folder` (an album folder's id, or null for the top level)"))?;
+    s.boards
+        .edit(id, |b| {
+            b.parent = folder;
             Ok(())
         })
         .map_err(|e| bad(ID, e))?;
@@ -497,8 +532,9 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(read "board.get", "Board", [], None,
             "{board?} → {board: {id, name, track: digital|print, digital|print: {frames: [{id, preset, name, x, y, w, h, slides}], photos: [{id, photo, x, y, w, h, aspect, crop: [l,t,r,b]}] (back to front)}}, current, canUndo, canRedo, presets (of the board's track), unit}; lengths are board units: px on a digital track, 1/100 in on a print track",
             always, get),
-        cmd!(query "board.new", "New Board", [], None, "{name?, track?: digital|print} → board.get; opens it", always, new),
+        cmd!(query "board.new", "New Board", [], None, "{name?, track?: digital|print, folder?} → board.get; opens it", always, new),
         cmd!(query "board.open", "Open Board", [], None, "{board} → board.get", always, open),
+        cmd!(query "board.move", "Move Board to Folder", [], None, "{board?, folder: album folder id | null} — files the board in an album folder (null: the top level) → board.get", always, move_to_folder),
         cmd!(query "board.rename", "Rename Board", [], None, "{board?, name} → board.get", always, rename),
         cmd!(query "board.delete", "Delete Board", [], None, "{board?} → board.list; board.undo brings it back", always, delete),
         cmd!(query "board.track", "Board Track", [], None, "{board?, track: digital|print} — which track the board shows → board.get", always, set_track),

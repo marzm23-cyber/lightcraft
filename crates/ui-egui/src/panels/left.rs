@@ -12,6 +12,7 @@ use crate::theme::Tokens;
 use crate::widgets::{icon_button, register};
 
 mod albums;
+mod boards;
 mod dates;
 mod folders;
 mod keywords;
@@ -27,6 +28,7 @@ pub(crate) use albums::forget_hover;
 pub(crate) use albums::top_level_drop_target;
 pub(crate) use albums::{SIDEBAR_ALBUMS, albums_rows};
 pub use albums::{album_drag_feedback, auto_scroll_speed};
+use boards::board_rows;
 pub(crate) use dates::browse_all_photos;
 use dates::date_rows;
 pub(crate) use folders::{created_text, folder_row_of, keep_selection_visible, move_photos, moved_text};
@@ -54,10 +56,6 @@ use sections::{SECTION_GAP, missing_count, pinned_header, section, section_drag,
 /// Draw the My Photos sidebar: title and open-library name, the scrollable sources, albums,
 /// folders and sections, with the section visibility menu on the title.
 pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
-    // the Board view lists its boards here instead of the library's sources
-    if app.ui.view == crate::state::ViewMode::Board {
-        return crate::panels::board::list::show(app, ui);
-    }
     let t = Tokens::get(ui.ctx());
     // the drags of sections and albums are the framework's: the app's state follows them
     sections::adopt_drags(app, ui);
@@ -162,6 +160,10 @@ pub fn show(app: &mut LightcraftApp, ui: &mut egui::Ui) {
                     SidebarSection::Albums => {
                         let rows = app.session.catalog.albums().filter(|a| a.parent.is_none()).count();
                         section(app, ui, s, rows, |app, ui| albums_rows(app, ui, reveal, SIDEBAR_ALBUMS))
+                    }
+                    SidebarSection::Boards => {
+                        let rows = app.session.boards.list().len();
+                        section(app, ui, s, rows, board_rows)
                     }
                     SidebarSection::Local => {
                         let Some(local) = &local else { continue };
