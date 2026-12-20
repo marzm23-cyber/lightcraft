@@ -95,6 +95,8 @@ pub struct BoardUi {
     /// Snap edges (toolbar toggle, on by default) and Fill slot on drop (off by default). Not saved.
     pub snap: bool,
     pub fill_on_drop: bool,
+    /// The snap lines of the drag in progress, worked out once when it starts (not every frame).
+    snap_lines: Option<Lines>,
     /// Slides of the next IG carousel.
     slides: u32,
     /// Size of the next free-size frame: pixels (digital) and inches (print).
@@ -112,6 +114,7 @@ impl Default for BoardUi {
             renaming: None,
             snap: true,
             fill_on_drop: false,
+            snap_lines: None,
             slides: 3,
             size_px: (1080.0, 1080.0),
             size_in: (8.0, 10.0),
@@ -361,6 +364,9 @@ fn history_and_view_buttons(app: &mut LightcraftApp, ui: &mut Ui, _board: &Board
     if text_button(ui, "boardFillOnDrop", "Fill slot on drop", fill).clicked() {
         app.ui.board.fill_on_drop = !fill;
     }
+    if text_button(ui, "boardExport", "Export Frames…", false).clicked() {
+        run(app, ui.ctx(), "board.exportFrames", json!({}));
+    }
 }
 
 // ------------------------------------------------------------------------------ canvas
@@ -483,7 +489,10 @@ fn gestures(app: &mut LightcraftApp, ui: &Ui, resp: &egui::Response, canvas: Rec
                 let to = view.to_board(canvas, at);
                 // Alt turns the snap off for this drag
                 let alt = ui.input(|i| i.modifiers.alt);
-                let lines = (app.ui.board.snap && !alt).then(|| snap::lines(layer, Some(start.id)));
+                if app.ui.board.snap && app.ui.board.snap_lines.is_none() {
+                    app.ui.board.snap_lines = Some(snap::lines(layer, Some(start.id)));
+                }
+                let lines = if alt { None } else { app.ui.board.snap_lines.clone().filter(|_| app.ui.board.snap) };
                 let snapping = lines.as_ref().map(|lines| Snapping { lines, reach: f64::from(SNAP_REACH / view.zoom) });
                 let (mut next, mut guides) =
                     preview_photo(&start, corner, press, to, shift, snapping).unwrap_or_else(|| (start.clone(), (None, None)));
@@ -606,6 +615,7 @@ fn preview_photo(
 
 /// The drag ended: one command for what it made.
 fn finish(app: &mut LightcraftApp, ctx: &egui::Context) {
+    app.ui.board.snap_lines = None;
     let Some(gesture) = app.ui.board.gesture.take() else { return };
     match gesture {
         Gesture::Pan => {}
@@ -667,6 +677,41 @@ fn cursor(app: &LightcraftApp, ui: &Ui, resp: &egui::Response, canvas: Rect, lay
         Hit::Photo(_) | Hit::Frame(_) => ctx.set_cursor_icon(CursorIcon::Grab),
         Hit::Nothing => {}
     }
+}
+
+/// The arrow keys in the Board view with a photo selected: nudge it 1 board unit (a pixel, or a hundredth of an inch),
+/// Shift 10. Whether the keys were used (then they do not reach the library's photo navigation).
+pub(crate) fn arrow_nudge(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
+    use egui::{Event, Modifiers};
+    if app.ui.view != crate::state::ViewMode::Board || app.ui.fullscreen || app.ui.board.gesture.is_some() {
+        return false;
+    }
+    let Pick::Photo(item) = app.ui.board.pick else { return false };
+    let plain = |m: &Modifiers| !(m.alt || m.ctrl || m.command || m.mac_cmd);
+    let step = |key: &Key| match key {
+        Key::ArrowLeft => Some((-1.0, 0.0)),
+        Key::ArrowRight => Some((1.0, 0.0)),
+        Key::ArrowUp => Some((0.0, -1.0)),
+        Key::ArrowDown => Some((0.0, 1.0)),
+        _ => None,
+    };
+    let (mut dx, mut dy, mut used) = (0.0, 0.0, false);
+    ctx.input_mut(|i| {
+        i.events.retain(|e| match e {
+            Event::Key { key, pressed, modifiers, .. } if plain(modifiers) && step(key).is_some() => {
+                if let (true, Some((x, y))) = (*pressed, step(key)) {
+                    let k = if modifiers.shift { 10.0 } else { 1.0 };
+                    (dx, dy, used) = (dx + x * k, dy + y * k, true);
+                }
+                false
+            }
+            _ => true,
+        });
+    });
+    if used && let Some(p) = app.session.boards.current().and_then(|b| b.active().photo(item).cloned()) {
+        run(app, ctx, "board.photo.move", json!({"item": item, "x": p.x + dx, "y": p.y + dy}));
+    }
+    used
 }
 
 /// The arrow keys in the Board view with a photo selected: nudge it 1 board unit (a pixel, or a hundredth of an inch),

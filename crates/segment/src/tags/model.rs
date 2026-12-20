@@ -1,4 +1,4 @@
-//! The two CLIP towers, in the tensor layout of Hugging Face's `CLIPModel` (`openai/clip-vit-base-patch32`).
+//! The two CLIP towers, in the tensor layout of Hugging Face's `CLIPModel` (OpenAI's `clip-vit-base-patch32`, LAION's `CLIP-ViT-B-32-laion2B-s34B-b79K`).
 //!
 //! Image: 32 × 32 patches of a 224 × 224 picture, a class token, learned positions, a layer norm, 12 pre-norm
 //! blocks with the "quick GELU" (`x · σ(1.702 x)`), the class token's layer norm and a bias-free projection.
@@ -35,6 +35,10 @@ pub struct Config {
     pub vocab: usize,
     /// Width of the shared space the towers end in.
     pub embed: usize,
+    /// Whether the image tower's MLPs use CLIP's quick GELU (OpenAI's weights) or the exact GELU (LAION's).
+    pub vision_quick_gelu: bool,
+    /// The same for the text tower.
+    pub text_quick_gelu: bool,
 }
 
 /// OpenAI's CLIP ViT-B/32.
@@ -50,9 +54,27 @@ pub const VIT_B32: Config = Config {
     context: 77,
     vocab: 49408,
     embed: 512,
+    vision_quick_gelu: true,
+    text_quick_gelu: true,
 };
 
 impl Config {
+    /// ViT-B/32 with the activations its `config.json` names. The two families of weights are the same shape and differ
+    /// in this (OpenAI: `quick_gelu`, LAION: `gelu`), and a wrong one still runs and gives plausible, worse vectors, so a
+    /// missing or unknown name is refused.
+    pub fn for_dir(dir: &Path) -> Result<Config> {
+        let text = std::fs::read_to_string(dir.join("config.json")).map_err(|e| Error::Model(format!("the tag model's config.json: {e}")))?;
+        let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| Error::Model(format!("the tag model's config.json: {e}")))?;
+        let act = |tower: &str| -> Result<bool> {
+            match json[tower]["hidden_act"].as_str() {
+                Some("quick_gelu") => Ok(true),
+                Some("gelu") => Ok(false),
+                other => Err(Error::Model(format!("the tag model's {tower} activation is {other:?}: expected quick_gelu or gelu"))),
+            }
+        };
+        Ok(Config { vision_quick_gelu: act("vision_config")?, text_quick_gelu: act("text_config")?, ..VIT_B32 })
+    }
+
     fn patches(&self) -> usize {
         let side = self.image / self.patch;
         side * side
@@ -121,15 +143,18 @@ fn quick_gelu(x: &Tensor) -> Result<Tensor> {
 struct Mlp {
     fc1: Linear,
     fc2: Linear,
+    quick: bool,
 }
 
 impl Mlp {
-    fn new(width: usize, vb: VarBuilder) -> Result<Self> {
-        Ok(Self { fc1: candle_nn::linear(width, 4 * width, vb.pp("fc1"))?, fc2: candle_nn::linear(4 * width, width, vb.pp("fc2"))? })
+    fn new(width: usize, quick: bool, vb: VarBuilder) -> Result<Self> {
+        Ok(Self { fc1: candle_nn::linear(width, 4 * width, vb.pp("fc1"))?, fc2: candle_nn::linear(4 * width, width, vb.pp("fc2"))?, quick })
     }
 
     fn forward(&self, x: &Tensor) -> Result<Tensor> {
-        Ok(self.fc2.forward(&quick_gelu(&self.fc1.forward(x)?)?)?)
+        let h = self.fc1.forward(x)?;
+        let h = if self.quick { quick_gelu(&h)? } else { h.gelu_erf()? };
+        Ok(self.fc2.forward(&h)?)
     }
 }
 
@@ -141,12 +166,12 @@ struct Block {
 }
 
 impl Block {
-    fn new(width: usize, heads: usize, vb: VarBuilder) -> Result<Self> {
+    fn new(width: usize, heads: usize, quick: bool, vb: VarBuilder) -> Result<Self> {
         Ok(Self {
             ln1: ln(width, EPS, vb.pp("layer_norm1"))?,
             attn: Attention::named(width, width, heads, "out_proj", vb.pp("self_attn"))?,
             ln2: ln(width, EPS, vb.pp("layer_norm2"))?,
-            mlp: Mlp::new(width, vb.pp("mlp"))?,
+            mlp: Mlp::new(width, quick, vb.pp("mlp"))?,
         })
     }
 
@@ -158,8 +183,8 @@ impl Block {
     }
 }
 
-fn blocks(root: &str, n: usize, width: usize, heads: usize, vb: &VarBuilder) -> Result<Vec<Block>> {
-    (0..n).map(|i| Block::new(width, heads, vb.pp(format!("{root}.encoder.layers.{i}")))).collect()
+fn blocks(root: &str, n: usize, width: usize, heads: usize, quick: bool, vb: &VarBuilder) -> Result<Vec<Block>> {
+    (0..n).map(|i| Block::new(width, heads, quick, vb.pp(format!("{root}.encoder.layers.{i}")))).collect()
 }
 
 /// A loaded model: both towers, the tokenizer, and the lock that lets one thread at a time use the device.
@@ -187,12 +212,12 @@ pub struct ClipModel {
 impl ClipModel {
     /// Load the model in `dir` (`model.safetensors`, `vocab.json`, `merges.txt`) on the best device here.
     pub fn load(dir: &Path) -> Result<Self> {
-        Self::load_on(dir, VIT_B32, crate::best_device())
+        Self::load_on(dir, Config::for_dir(dir)?, crate::best_device())
     }
 
     /// [`ClipModel::load`] on the CPU, whatever GPU there is.
     pub fn load_cpu(dir: &Path) -> Result<Self> {
-        Self::load_on(dir, VIT_B32, Device::Cpu)
+        Self::load_on(dir, Config::for_dir(dir)?, Device::Cpu)
     }
 
     pub fn load_on(dir: &Path, config: Config, device: Device) -> Result<Self> {
@@ -219,12 +244,12 @@ impl ClipModel {
             class,
             positions,
             pre: ln(vw, EPS, vb.pp("vision_model.pre_layrnorm"))?,
-            vision: blocks("vision_model", config.vision_layers, vw, config.vision_heads, &vb)?,
+            vision: blocks("vision_model", config.vision_layers, vw, config.vision_heads, config.vision_quick_gelu, &vb)?,
             post: ln(vw, EPS, vb.pp("vision_model.post_layernorm"))?,
             visual_projection: candle_nn::linear_no_bias(vw, config.embed, vb.pp("visual_projection"))?,
             tokens: t.get((config.vocab, tw), "token_embedding.weight")?,
             text_positions: t.get((config.context, tw), "position_embedding.weight")?,
-            text: blocks("text_model", config.text_layers, tw, config.text_heads, &vb)?,
+            text: blocks("text_model", config.text_layers, tw, config.text_heads, config.text_quick_gelu, &vb)?,
             final_ln: ln(tw, EPS, vb.pp("text_model.final_layer_norm"))?,
             text_projection: candle_nn::linear_no_bias(tw, config.embed, vb.pp("text_projection"))?,
             tokenizer,
@@ -365,6 +390,8 @@ pub(crate) mod tests {
         context: 12,
         vocab: 49408,
         embed: 8,
+        vision_quick_gelu: true,
+        text_quick_gelu: true,
     };
 
     /// Write a model folder for `config` with weights from a seeded generator. `seed` changes the model.
@@ -402,7 +429,14 @@ pub(crate) mod tests {
             ('a'..='z').enumerate().flat_map(|(i, c)| [(c.to_string(), i as u32), (format!("{c}</w>"), 26 + i as u32)]).collect();
         std::fs::write(dir.join("vocab.json"), serde_json::to_vec(&vocab).unwrap()).unwrap();
         std::fs::write(dir.join("merges.txt"), "#version: 0.2\n").unwrap();
+        write_config(&dir, "quick_gelu", "quick_gelu");
         dir
+    }
+
+    /// The `config.json` a Hugging Face CLIP folder has, as far as the loader reads it.
+    pub(crate) fn write_config(dir: &std::path::Path, vision: &str, text: &str) {
+        let json = serde_json::json!({"vision_config": {"hidden_act": vision}, "text_config": {"hidden_act": text}});
+        std::fs::write(dir.join("config.json"), serde_json::to_vec(&json).unwrap()).unwrap();
     }
 
     fn model(name: &str, seed: u32) -> (ClipModel, std::path::PathBuf) {
@@ -479,5 +513,31 @@ pub(crate) mod tests {
         assert_eq!(t["visual_projection.weight"], [512, 768]);
         assert_eq!(t["text_model.encoder.layers.11.mlp.fc1.weight"], [2048, 512]);
         assert!(!t.contains_key("text_model.encoder.layers.12.mlp.fc1.weight"));
+    }
+
+    #[test]
+    fn the_activation_comes_from_the_models_config_and_changes_what_it_makes() {
+        let dir = write_model("act", &TINY, 5);
+        // OpenAI's weights say quick_gelu, LAION's say gelu
+        assert!(Config::for_dir(&dir).unwrap().vision_quick_gelu);
+        let quick = ClipModel::load_on(&dir, TINY, Device::Cpu).unwrap().embed_image(&picture(0.3)).unwrap();
+        write_config(&dir, "gelu", "gelu");
+        let named = Config::for_dir(&dir).unwrap();
+        assert!(!named.vision_quick_gelu && !named.text_quick_gelu);
+        // (the sizes are the tiny model's; only what the file names is taken from it)
+        let config = Config { vision_quick_gelu: named.vision_quick_gelu, text_quick_gelu: named.text_quick_gelu, ..TINY };
+        let exact = ClipModel::load_on(&dir, config, Device::Cpu).unwrap().embed_image(&picture(0.3)).unwrap();
+        assert_ne!(quick, exact, "the two activations are not the same function");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_config_that_names_no_known_activation_is_refused() {
+        let dir = write_model("badact", &TINY, 6);
+        write_config(&dir, "relu", "gelu");
+        assert!(Config::for_dir(&dir).unwrap_err().to_string().contains("activation"));
+        std::fs::remove_file(dir.join("config.json")).unwrap();
+        assert!(Config::for_dir(&dir).is_err(), "no config.json");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -64,6 +64,26 @@ fn ask_folder(app: &mut LightcraftApp, id: &str, p: &Value, key: &'static str, t
     }
 }
 
+/// `board.exportFrames`: asks for a folder (unless `folder` is given), then runs `board.export` with it.
+fn export_board_frames(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, p: &Value) -> Result<Value, String> {
+    let folder = match p.get("folder").and_then(Value::as_str) {
+        Some(f) => Some(f.to_string()),
+        None => ask_folder(app, id, p, "folder", "Export Board Frames…")?,
+    };
+    let Some(folder) = folder else { return Ok(Value::Null) };
+    let mut params = p.clone();
+    match params.as_object_mut() {
+        Some(o) => {
+            o.insert("folder".into(), json!(folder));
+        }
+        None => params = json!({"folder": folder}),
+    }
+    let done = app.run("board.export", params)?;
+    let files = done["files"].as_array().map_or(0, Vec::len);
+    app.toast(ctx, format!("{files} {}", crate::i18n::tr("files written to the folder")));
+    Ok(done)
+}
+
 /// `view.colorMixer`: the Color Mixer's tab, Adjust mode, HSL group and Color-mode band, each
 /// optional; the Edit panel opens on it. Returns the layout now shown.
 fn color_mixer_layout(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
@@ -737,6 +757,8 @@ fn ui_commands_2(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, p: &Val
             app.ui.view = ViewMode::Board;
             Ok(json!({"view": "board", "boards": app.session.boards.list().len(), "open": app.session.boards.current_id()}))
         }
+        // the frames of the open board as files: asks for a folder, then runs `board.export` with it
+        "board.exportFrames" => export_board_frames(app, ctx, id, p),
         "view.toggleMapFilter" | "map.filterBar" => {
             app.ui.map.show_filter_bar = !app.ui.map.show_filter_bar;
             Ok(json!({"show": app.ui.map.show_filter_bar}))

@@ -247,6 +247,14 @@ pub fn builtin_presets() -> Vec<ExportPreset> {
                 "metadata": "all", "subfolder": "Print TIFF", "track": "print"
             }),
         ),
+        p(
+            "Cyanotype negative 8x10",
+            serde_json::json!({
+                "format": "tiff", "width": 3600, "height": 2880, "dontEnlarge": false, "colorSpace": "srgb", "bitDepth": 16,
+                "tiffCompression": "zip", "ppi": 360, "metadata": "copyright", "subfolder": "Cyanotype negative", "track": "print",
+                "cyanotype": {"process": "Cyanotype", "mirror": true, "curve": [[0.0, 0.0], [0.25, 0.19], [0.5, 0.44], [0.75, 0.74], [1.0, 1.0]]}
+            }),
+        ),
     ]
 }
 
