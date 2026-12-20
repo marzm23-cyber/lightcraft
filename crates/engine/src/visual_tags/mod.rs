@@ -598,7 +598,7 @@ const THUMB_EDGE: usize = 400;
 pub const APPROX_BYTES: u64 = 605_000_000;
 
 /// The model's licence, as named when asking to download it.
-pub const LICENSE: &str = "MIT licence (OpenAI CLIP ViT-B/32)";
+pub const LICENSE: &str = "MIT licence (LAION CLIP ViT-B/32)";
 
 /// A suggestion list as JSON for commands.
 pub fn suggested_json(s: &Suggested) -> Value {

@@ -10,6 +10,7 @@ pub mod compare;
 pub mod crop_overlay;
 pub mod denoise;
 pub mod detail;
+mod dodge_burn;
 pub mod edit;
 pub mod empty_library;
 pub mod filterbar;

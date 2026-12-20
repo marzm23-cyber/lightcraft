@@ -16,6 +16,7 @@ use crate::text::{TEXT_FONT as WATERMARK_FONT, cell_glyphs as watermark_cell_gly
 
 mod batch;
 mod border;
+mod cyanotype;
 mod encoding;
 mod options;
 mod params;
@@ -27,6 +28,7 @@ mod watermark;
 use batch::run_batch_with;
 pub use batch::{export_parallelism, run_batch, run_recipes};
 pub use border::{Border, KeylineSide, Layout as BorderLayout, Placement, Track};
+pub use cyanotype::{Cyanotype, WEDGE_STEPS, check_curve, curve_at, default_curve};
 pub use encoding::{
     encode_deep, encode_gain_map_jpeg, encode_image, encode_rendered, encode_with_metadata, export_metadata, named_space, output_sharpen,
     output_sharpen_deep, removes_location, srgb8_in,
@@ -136,6 +138,9 @@ pub struct ExportOptions {
     /// after sharpening and before the watermark, so the output is larger than the resize setting
     /// says (see [`output_size`]).
     pub border: Option<Box<Border>>,
+    /// Make a film negative for cyanotype printing: grey, inverted, through a correction curve (see [`Cyanotype`]).
+    /// Needs a TIFF on the print track; it is written as a 16-bit greyscale file with no profile.
+    pub cyanotype: Option<Box<Cyanotype>>,
 }
 
 #[cfg(test)]
