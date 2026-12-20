@@ -234,6 +234,8 @@ fn a_board_can_be_filed_in_an_album_folder_and_moved_out() {
     assert!(s.execute("board.move", &json!({"board": b})).is_err(), "`folder` has to be said, null for the top level");
     s.execute("board.move", &json!({"board": b, "folder": null})).unwrap();
     assert_eq!(listed(&mut s), json!(null));
+}
+
 // ---- export (milestone B3) --------------------------------------------------------------------------------------
 
 /// Width and height of a JPEG, from its start-of-frame marker.
